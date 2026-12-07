@@ -1,6 +1,6 @@
 # TalkCouch — Architecture & Workflow
 
-A deep-dive into how the system works, written for interview preparation.
+System design, request lifecycle, and architectural tradeoffs behind TalkCouch.
 
 ---
 
@@ -16,7 +16,7 @@ A deep-dive into how the system works, written for interview preparation.
 8. [Speech Evaluation](#8-speech-evaluation-no-llm)
 9. [Session History](#9-session-history)
 10. [Docker Setup](#10-docker-setup)
-11. [Common Interview Questions](#11-common-interview-questions)
+11. [Key Design Decisions & Tradeoffs](#11-key-design-decisions--tradeoffs)
 
 ---
 
@@ -71,7 +71,7 @@ FastAPI's `Depends()` wires the layers together automatically. When a request ar
 Request → evaluate_jam endpoint
             └── Depends(EvaluationService)
                     ├── Depends(LLMService)
-                    │       └── Depends(get_llm_model)   ← cached singleton
+                    │       └── Depends(get_llm_model_dep)  ← cached per API key
                     └── Depends(MediaService)
                             └── Depends(SpeechService)
 ```
@@ -85,15 +85,19 @@ You never manually call constructors. FastAPI resolves the entire dependency tre
 **File:** `src/core/llm.py`
 
 ```python
-@lru_cache()
-def get_llm_model():
-    return ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.7, ...)
+@lru_cache(maxsize=128)
+def get_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
+    return ChatGoogleGenerativeAI(
+        model="gemini-2.5-flash",
+        temperature=0.7,
+        google_api_key=api_key,
+    )
 ```
 
 ### Key decisions
 
-**`@lru_cache` — singleton pattern**
-The model is initialized once on the first request and reused forever. Without this, every request would create a new API client — slow and wasteful.
+**`@lru_cache(maxsize=128)` — per-key client caching**
+API keys can be supplied either per request via the `X-Api-Key` header (Bring Your Own Key from the Settings page) or via the server's `GOOGLE_API_KEY` environment variable. Caching the `ChatGoogleGenerativeAI` client by `api_key` avoids reconstructing API clients on every request while safely supporting multiple users with distinct keys.
 
 **Temperature 0.7**
 A scale from 0 (deterministic) to 1+ (highly random). 0.7 balances creativity (varied topics each time) with coherence (answers still make sense).
@@ -418,28 +422,28 @@ Without this, refreshing `/history` would return a 404 because nginx would look 
 
 ---
 
-## 11. Common Interview Questions
+## 11. Key Design Decisions & Tradeoffs
 
-**"Why FastAPI over Flask or Django?"**
-FastAPI is built for async from the ground up. `async def` endpoint handlers, `await` for I/O, no threading needed. It also generates OpenAPI docs automatically and uses Pydantic for request validation. Flask requires extensions for all of this; Django is heavier than needed for a pure API.
+### FastAPI over Flask or Django
+FastAPI is built for async I/O natively (`async def` handlers, `await` for non-blocking network calls), validates payloads automatically with Pydantic, generates OpenAPI/Swagger documentation out of the box, and provides clean dependency injection via `Depends()`. This fits an I/O-bound AI and audio API without the boilerplate of Flask extensions or the overhead of a full-stack monolith like Django.
 
-**"How does the streaming work with error handling?"**
-STT runs before `StreamingResponse` is created, so bad audio returns a proper HTTP 400/503. Once the stream starts (200 already sent), LLM errors are sent as `{"type": "error"}` chunks — the frontend reads these and sets the error state. You can't change the HTTP status mid-stream.
+### Pre-stream STT & Mid-stream Error Handling
+Speech-to-text runs *before* `StreamingResponse` is returned so audio validation failures (unintelligible speech, unreachable STT service) still produce accurate HTTP `400`/`503` responses. Once the stream opens and HTTP `200` headers are flushed, any downstream LLM errors are emitted as structured `{"type": "error", "value": "..."}` NDJSON chunks so the frontend can surface them cleanly.
 
-**"Why not WebSockets for streaming?"**
-Server-Sent Events / chunked HTTP streaming is simpler for one-way data (server → client). WebSockets add bidirectional complexity — you'd need to handle connection management, reconnection, and message framing — none of which this use case needs.
+### NDJSON Streaming over WebSockets
+Feedback delivery is strictly unidirectional (server → client) for the duration of a single HTTP request. Chunked HTTP streaming with newline-delimited JSON avoids WebSocket connection lifecycle management, heartbeats, and custom framing while remaining trivial to proxy behind Nginx or CloudFront.
 
-**"What does `@lru_cache` do here?"**
-It makes `get_llm_model()` a singleton. No matter how many times `Depends(get_llm_model)` is called across requests, the same `ChatGoogleGenerativeAI` instance is returned. Without it, every request would construct a new API client.
+### Cached LLM Clients per API Key
+`get_llm_model(api_key)` is decorated with `@lru_cache(maxsize=128)`. Reusing `ChatGoogleGenerativeAI` instances per key eliminates per-request client initialization overhead while keeping Bring-Your-Own-Key (`X-Api-Key`) requests isolated.
 
-**"How do you test async code?"**
-`pytest-asyncio` with `asyncio_mode = "auto"` in `pyproject.toml` — all async test functions are automatically run as asyncio coroutines, no decorator needed. Service dependencies are replaced with `AsyncMock` so no real network calls happen in tests.
+### Async Unit Testing with Mocked Dependencies
+Tests use `pytest-asyncio` with `asyncio_mode = "auto"` configured in `pyproject.toml`. External dependencies (`LLMService`, `MediaService`) are injected as `AsyncMock` instances so evaluation logic is verified deterministically without live network calls.
 
-**"What's the `buffer` logic in the frontend stream reader?"**
-TCP doesn't guarantee that one `read()` call returns exactly one complete NDJSON line. A read might return half a line, or two lines. The buffer accumulates bytes, splits on `\n`, parses complete lines, and keeps the remainder for the next iteration.
+### Buffered Frontend Stream Parsing
+Network chunks from `ReadableStream.getReader()` do not align with JSON line boundaries — a chunk can contain partial or multiple lines. The client accumulates decoded text in a `buffer`, splits on `\n`, parses complete lines, and retains the trailing fragment for the next read.
 
-**"Why does pydub convert audio to mono?"**
-Google's Speech Recognition API accuracy is higher on mono audio. Stereo introduces redundant data and can confuse the STT engine. Normalizing volume ensures quiet recordings aren't rejected as silence.
+### Mono Conversion & Volume Normalization for STT
+Browser `MediaRecorder` output (WebM/Opus) is normalized and downmixed to mono WAV in memory via `pydub`. Normalizing prevents quiet recordings from being dropped as silence, and mono audio removes redundant stereo channel data that can degrade Google Speech Recognition accuracy.
 
-**"What happens if the LLM is overloaded?"**
-`LLMService.get_question()` catches `ResourceExhausted` (Google's rate-limit exception) and raises an `HTTPException(503)` with a user-readable message. The frontend's `parseError()` reads the `detail` field and displays it directly. For streaming endpoints, the same exception is caught inside the generator and sent as an error chunk.
+### Rate-Limit & Upstream Fault Handling
+`LLMService.get_question()` catches `ResourceExhausted` from Google's SDK and translates it to an `HTTPException(503)` with a user-facing `detail` message, which the frontend `parseError()` helper displays directly. Streaming endpoints catch upstream failures inside the async generator and emit an error chunk to terminate the stream gracefully.

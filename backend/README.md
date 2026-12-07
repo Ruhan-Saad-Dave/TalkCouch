@@ -49,22 +49,28 @@ All routes are prefixed with `/api`.
 
 ### Evaluation — `POST /api/evaluation/v1/`
 
-All audio evaluation endpoints accept `multipart/form-data`. Jumble accepts a JSON body.
+All audio evaluation endpoints accept `multipart/form-data`. Jumble accepts a JSON body. Clients may pass a Google Gemini API key per request via the `X-Api-Key` header (falls back to `GOOGLE_API_KEY` from `.env`).
 
 | Endpoint | Input | Response |
 |----------|-------|----------|
-| `POST /jam` | form: `question: str`, `user_answer_audio: file` | `{ user_answer, feedback }` |
+| `POST /jam` | form: `question: str`, `user_answer_audio: file` | `application/x-ndjson` stream (`answer`, `token`, `error` chunks) |
 | `POST /jumble` | JSON: `{ user_answers: string[], correct_answers: string[] }` | `{ score, total_score, accuracy, results }` |
-| `POST /scenario` | form: `scenario: str`, `user_answer_audio: file` | `{ user_answer, feedback }` |
+| `POST /scenario` | form: `scenario: str`, `user_answer_audio: file` | `application/x-ndjson` stream (`answer`, `token`, `error` chunks) |
 | `POST /speech` | form: `question: str`, `user_answer_audio: file` | `{ user_answer, accuracy }` |
-| `POST /summary` | form: `summary_question: str`, `user_answer_audio: file` | `{ user_answer, feedback }` |
+| `POST /summary` | form: `summary_question: str`, `user_answer_audio: file` | `application/x-ndjson` stream (`answer`, `token`, `error` chunks) |
 
 **Jumble `results` array** — one entry per sentence:
 ```json
 [{ "user": "...", "correct": "...", "is_exact": true }]
 ```
 
-`feedback` is markdown-formatted text from Gemini. `accuracy` (speech only) is a percentage string showing how closely the user's transcription matched the original sentence.
+Streaming `token` chunks concatenate into markdown-formatted feedback from Gemini. `accuracy` (speech only) is a percentage string showing how closely the user's transcription matched the original sentence.
+
+## Testing
+
+```bash
+uv run pytest
+```
 
 ## Project Structure
 

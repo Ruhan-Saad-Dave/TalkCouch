@@ -39,14 +39,14 @@ Open the web browser and visit:
 To enable this unified structure, the following modifications are required in your codebase:
 
 ### A. Frontend API URL
-In [frontend/src/services/api.ts](file:///C:/Users/ruhan/TalkCouch/frontend/src/services/api.ts#L3), change `API_URL` to fallback to an empty string when the environment variable is not defined:
+In [`frontend/src/services/api.ts`](frontend/src/services/api.ts), update `API_URL` to fall back to an empty string when the environment variable is not defined:
 ```typescript
 const API_URL = import.meta.env.VITE_API_URL || "";
 ```
-*Why? If `VITE_API_URL` is empty, requests will resolve relatively (e.g., `/api/...`), prompting the browser to hit the FastAPI backend that served the page.*
+*Why? If `VITE_API_URL` is empty, requests resolve relatively (e.g., `/api/...`), routing directly to the FastAPI backend serving the page.*
 
 ### B. FastAPI Backend Configuration
-Modify [backend/main.py](file:///C:/Users/ruhan/TalkCouch/backend/main.py) to serve the static frontend assets. Add the following at the bottom of the file:
+Update [`backend/main.py`](backend/main.py) to serve the static frontend assets by adding the following at the bottom of the file:
 
 ```python
 from fastapi.staticfiles import StaticFiles

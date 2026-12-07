@@ -1,58 +1,105 @@
 # TalkCouch
 
-A communication skills practice app. Built for anyone who wants to improve their spoken English, vocabulary, and quick thinking through structured, interactive exercises.
+[![CI](https://github.com/Ruhan-Saad-Dave/TalkCouch/actions/workflows/ci.yml/badge.svg)](https://github.com/Ruhan-Saad-Dave/TalkCouch/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+An AI-powered communication skills practice web application built to help users improve spoken English, pronunciation, vocabulary, and structured thinking through real-time interactive exercises.
 
 ## Features
 
-| Module | What you do |
-|--------|------------|
-| **JAM** | Get a random topic and speak about it for one minute (60-second countdown timer auto-stops recording) |
-| **Jumble** | Unscramble ten shuffled sentences; each sentence is colour-coded correct/incorrect with the right answer shown |
-| **Scenario** | Listen to a real-life situation and explain what you would do |
-| **Speech** | Listen to a sentence read aloud, then repeat it with correct pronunciation |
-| **Summary** | Listen to a paragraph read aloud, then explain it in your own words |
-| **History** | Browse all past sessions stored in localStorage — expandable cards showing your answers and feedback |
+| Module | Description | Evaluation Method |
+|--------|-------------|-------------------|
+| **JAM (Just A Minute)** | Generates a random topic with a 60-second countdown timer that automatically stops recording | Audio STT → streaming Gemini feedback |
+| **Jumble** | Generates 10 shuffled sentences to unscramble, with per-sentence exact-match highlighting and accuracy scoring | Deterministic character & exact-match scoring |
+| **Scenario** | Presents a real-life communication scenario and evaluates the user's spoken response | Audio STT → streaming Gemini feedback |
+| **Speech** | Reads a sentence aloud via TTS; the user repeats it back and receives a pronunciation similarity score | Audio STT → `difflib.SequenceMatcher` scoring |
+| **Summary** | Reads a short paragraph aloud via TTS; the user summarizes it verbally for comprehension feedback | Audio STT → streaming Gemini feedback |
+| **History** | Saves completed practice sessions locally in the browser with expandable cards for past answers and feedback | Client-side `localStorage` (last 50 sessions) |
+| **Settings** | Lets users supply their own Google Gemini API key (stored locally in the browser and sent via `X-Api-Key`) | Bring-Your-Own-Key (BYOK) support |
 
-Audio responses (JAM, Scenario, Speech, Summary) are transcribed and evaluated by an LLM (Gemini 2.5 Flash), which provides detailed markdown-formatted feedback.
+## Architecture Highlights
+
+```mermaid
+flowchart LR
+    UI["React + TypeScript SPA"] -->|"REST + Multipart Audio"| API["FastAPI (api/v1)"]
+    API -->|"NDJSON Token Stream"| UI
+    API --> SVC["Service Layer (services/v2)"]
+    SVC --> LLM["Gemini 2.5 Flash (LangChain)"]
+    SVC --> STT["pydub + Google STT"]
+    SVC --> TTS["gTTS (Base64 MP3)"]
+```
+
+- **3-Layer FastAPI Backend:** Clean separation between API routing (`src/api/v1/`), business orchestration (`src/services/v2/`), and external I/O (`src/core/`), wired via FastAPI dependency injection.
+- **Real-Time Streaming Feedback:** JAM, Scenario, and Summary evaluations stream token-by-token using LangChain's `astream` over FastAPI `StreamingResponse` (NDJSON), consumed by a typed Fetch `ReadableStream` async generator on the frontend.
+- **In-Memory Audio Pipeline:** Browser WebM recordings are transcoded to normalized mono WAV in memory (`io.BytesIO` + `pydub`) before transcription, avoiding temporary disk writes and surfacing HTTP 400/503 errors before streaming begins.
+- **Containerized & CI/CD Ready:** Multi-stage Docker builds (Node → nginx for the frontend, Python 3.12-slim + `uv` + FFmpeg for the backend) with an automated GitHub Actions deployment workflow for AWS (ECR + EC2 + S3 + CloudFront).
+
+For a detailed breakdown of system flows and architectural tradeoffs, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Tech Stack
+
+- **Backend:** Python 3.12, FastAPI, Uvicorn, LangChain, Google Gemini (`gemini-2.5-flash`), gTTS, SpeechRecognition, pydub, pytest
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, React Router, react-markdown
+- **Infrastructure:** Docker, Docker Compose, Nginx, GitHub Actions, AWS (ECR, EC2, S3, CloudFront)
 
 ## Project Structure
 
 ```
 TalkCouch/
-├── backend/              # FastAPI server — question generation + evaluation
-├── frontend/             # React + Vite SPA
-├── deploy/               # Deployment scripts (ECR push, S3 sync, EC2 restart)
-├── .github/workflows/    # GitHub Actions CI/CD (auto-deploy to AWS on push)
-├── docker-compose.yml    # Full-stack local Docker setup
-└── AWS_DEPLOY.md         # Step-by-step AWS deployment guide
+├── backend/                # FastAPI server (question generation, STT/TTS, evaluation, tests)
+├── frontend/               # React + TypeScript + Vite SPA
+├── deploy/                 # AWS deployment helper scripts (ECR, EC2, S3/CloudFront)
+├── .github/workflows/      # GitHub Actions CI (tests/build) and AWS CD pipelines
+├── docker-compose.yml      # Full-stack local container setup
+├── ARCHITECTURE.md         # System architecture, data flows, and design decisions
+├── AWS_DEPLOY.md           # Step-by-step AWS deployment guide
+└── LICENSE                 # MIT License
 ```
 
 ## Quick Start
 
-### Local development
+### Prerequisites
 
-You need both servers running at the same time.
+- Python 3.12+, [`uv`](https://docs.astral.sh/uv/), and FFmpeg (for local backend runs)
+- Node.js 22+ and npm (for local frontend runs)
+- A [Google Gemini API key](https://aistudio.google.com/app/apikey) (configured in `backend/.env` or entered in the in-app **Settings** page)
 
-**Backend:**
+### Option 1: Docker Compose (Recommended)
+
+```bash
+# Create backend/.env with your Gemini API key
+echo "GOOGLE_API_KEY=your_gemini_api_key_here" > backend/.env
+
+# Build and start both services
+docker compose up --build
+```
+
+- **Frontend:** `http://localhost:80`
+- **Backend API:** `http://localhost:8000`
+- **Interactive API Docs (Swagger):** `http://localhost:8000/docs`
+
+### Option 2: Local Development
+
+**1. Start the Backend**
 
 ```bash
 cd backend
-pip install uv          # if not already installed
 uv sync
 ```
 
 Create `backend/.env`:
-```
+
+```env
 GOOGLE_API_KEY=your_gemini_api_key_here
 ```
+
+Run the server:
 
 ```bash
 uv run uvicorn main:app --reload
 ```
 
-API at `http://localhost:8000`. Interactive docs at `http://localhost:8000/docs`.
-
-**Frontend:**
+**2. Start the Frontend**
 
 ```bash
 cd frontend
@@ -60,9 +107,12 @@ npm install
 ```
 
 Create `frontend/.env`:
-```
+
+```env
 VITE_API_URL=http://localhost:8000
 ```
+
+Run the dev server:
 
 ```bash
 npm run dev
@@ -70,50 +120,23 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-### Docker (full stack)
+## Running Tests
+
+Backend unit tests cover Jumble and Speech evaluation logic using `pytest` and `pytest-asyncio` with mocked service dependencies:
 
 ```bash
-# Create backend/.env with your API key first
-docker compose up --build
+cd backend
+uv run pytest
 ```
 
-Frontend at `http://localhost:80`, backend at `http://localhost:8000`.
+## Documentation
 
-## Tech Stack
+- [Architecture & System Design](ARCHITECTURE.md)
+- [Backend API Reference](backend/README.md)
+- [Frontend Overview](frontend/README.md)
+- [Docker Setup](backend/README.Docker.md)
+- [AWS Deployment Guide](AWS_DEPLOY.md)
 
-**Backend:** Python 3.12, FastAPI, Uvicorn, LangChain + Gemini 2.5 Flash, gTTS, SpeechRecognition, pydub
+## License
 
-**Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, react-markdown
-
----
-
-## Resume Content
-
-### Version 1 — AI Engineer
-
-**TalkCouch** | LangChain · Gemini 2.5 Flash · Google STT/TTS · FastAPI · pydub · React 19 · TypeScript · Docker
-
-- Built a multimodal AI app with 5 practice modules, each using a distinct LLM evaluation strategy: open-ended critique prompts (JAM, Scenario, Summary), controlled sentence generation with word shuffling (Jumble), and word-similarity ratio scoring (Speech)
-- Authored separate system prompts for question generation (clean output, no preamble) and evaluation (coach persona, 3–5 bullet structure), separating formatting constraints from task-specific content in every LLM call
-- Migrated LLM evaluation to token-by-token streaming using LangChain astream; backend yields NDJSON over FastAPI StreamingResponse, frontend reads via the Fetch ReadableStream API and progressively renders markdown as tokens arrive
-- Implemented a full audio pipeline: browser WebM → pydub normalization + WAV transcoding → Google Speech Recognition → LLM evaluation; TTS audio returned as base64-encoded MP3 decoded and played client-side
-- Used LRU cache to singleton-initialize the LLM model; containerized with Docker (multi-stage Node → nginx frontend, Python 3.12-slim + uv backend) via a root Docker Compose file
-
----
-
-### Version 2 — FastAPI / Backend Developer
-
-**TalkCouch** | FastAPI · Python 3.12 · pydub · SpeechRecognition · gTTS · LangChain · Docker · uv
-
-- Designed 10 REST endpoints across two versioned routers (questions and evaluation) using FastAPI dependency injection for stateless service resolution
-- Built a 3-layer architecture — API (routing), Service (orchestration), Core (LLM/STT/TTS I/O) — with multipart form annotations for audio uploads processed through pydub (normalize, mono conversion, WebM→WAV transcoding) before Google STT
-- Migrated JAM, Scenario, and Summary endpoints to FastAPI StreamingResponse with async NDJSON streaming — STT completes before the stream opens so HTTP errors (400/503/500) still propagate correctly; tokens stream as newline-delimited JSON consumed by a typed async generator on the frontend
-- Propagated domain-specific HTTP exceptions from the core layer through to a typed frontend error parser, surfacing human-readable messages to the user
-- Wrote 9 pytest tests (pytest-asyncio, asyncio auto mode) covering evaluate_jumble (exact, partial, empty, case-insensitive, length mismatch) and evaluate_speech (exact match, punctuation stripping, low similarity) using AsyncMock for service dependencies
-- Containerized with a Python 3.12-slim image using uv for reproducible installs; multi-stage frontend Dockerfile (Node → nginx) with the API URL baked in at build time; full stack via root Docker Compose
-
----
-
-### Suggestions
-
-1. **Deploy it.** A live URL on a resume beats any bullet. See [AWS_DEPLOY.md](AWS_DEPLOY.md) for the full ECR + EC2 + S3/CloudFront setup.
+This project is licensed under the [MIT License](LICENSE).

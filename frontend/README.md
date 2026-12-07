@@ -37,6 +37,7 @@ npm run preview  # preview production build locally
 | **Speech** | Fetches a sentence + plays TTS audio, records the user repeating it, shows pronunciation similarity score |
 | **Summary** | Fetches a paragraph + plays TTS audio, records the user's verbal explanation, sends for LLM evaluation |
 | **History** | Reads session history from localStorage and displays all past attempts as expandable cards |
+| **Settings** | Lets users save or remove their personal Google Gemini API key in localStorage (sent via `X-Api-Key`) |
 
 Every page has a **Try Another** button after feedback is shown. All completed sessions are saved to localStorage automatically.
 
@@ -56,10 +57,12 @@ frontend/
 │   │   ├── ScenarioPage.tsx
 │   │   ├── SpeechPage.tsx
 │   │   ├── SummaryPage.tsx
-│   │   └── HistoryPage.tsx  # Session history browser
+│   │   ├── HistoryPage.tsx  # Session history browser
+│   │   └── SettingsPage.tsx # BYOK Gemini API key configuration
 │   ├── services/
-│   │   └── api.ts           # All backend API calls
+│   │   └── api.ts           # All backend API calls + NDJSON stream reader
 │   ├── lib/
+│   │   ├── apiKey.ts        # localStorage API key helpers
 │   │   ├── utils.ts         # shadcn cn() utility
 │   │   └── history.ts       # localStorage history (saveEntry, getHistory, clearHistory)
 │   ├── App.tsx              # Layout + sidebar-based navigation
