@@ -158,7 +158,9 @@ export default function JamPage() {
             {feedbackText && (
               <>
                 <h3 className="font-semibold mt-4">Our analysis:</h3>
-                <Markdown className="prose prose-sm max-w-none">{feedbackText}</Markdown>
+                <div className="prose prose-sm max-w-none">
+                  <Markdown>{feedbackText}</Markdown>
+                </div>
               </>
             )}
             {evaluating && (

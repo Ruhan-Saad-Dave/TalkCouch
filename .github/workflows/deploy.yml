@@ -1,8 +1,8 @@
 name: Deploy to AWS
 
+# Manual trigger by default; add `push: branches: [main]` once AWS secrets are configured.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 env:
   AWS_REGION: us-east-1
@@ -111,8 +111,10 @@ jobs:
           aws s3 sync frontend/dist/ s3://${{ secrets.S3_BUCKET }} --delete
 
       - name: Invalidate CloudFront cache
-        if: ${{ secrets.CLOUDFRONT_DIST_ID != '' }}
+        env:
+          CLOUDFRONT_DIST_ID: ${{ secrets.CLOUDFRONT_DIST_ID }}
+        if: env.CLOUDFRONT_DIST_ID != ''
         run: |
           aws cloudfront create-invalidation \
-            --distribution-id ${{ secrets.CLOUDFRONT_DIST_ID }} \
+            --distribution-id "$CLOUDFRONT_DIST_ID" \
             --paths "/*"
