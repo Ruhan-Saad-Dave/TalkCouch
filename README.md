@@ -5,6 +5,16 @@
 
 An AI-powered communication skills practice web application built to help users improve spoken English, pronunciation, vocabulary, and structured thinking through real-time interactive exercises.
 
+## Screenshots
+
+| Home Dashboard | Just a Minute (JAM) |
+|---|---|
+| ![Home Dashboard](docs/screenshots/home.png) | ![JAM Practice](docs/screenshots/jam.png) |
+
+| Jumble Evaluation | API Key Settings (BYOK) |
+|---|---|
+| ![Jumble Evaluation](docs/screenshots/jumble.png) | ![Settings](docs/screenshots/settings.png) |
+
 ## Features
 
 | Module | Description | Evaluation Method |
@@ -49,6 +59,7 @@ TalkCouch/
 ├── backend/                # FastAPI server (question generation, STT/TTS, evaluation, tests)
 ├── frontend/               # React + TypeScript + Vite SPA
 ├── deploy/                 # AWS deployment helper scripts (ECR, EC2, S3/CloudFront)
+├── docs/screenshots/       # Application UI screenshots
 ├── .github/workflows/      # GitHub Actions CI (tests/build) and AWS CD pipelines
 ├── docker-compose.yml      # Full-stack local container setup
 ├── ARCHITECTURE.md         # System architecture, data flows, and design decisions
