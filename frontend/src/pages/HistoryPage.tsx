@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Markdown from 'react-markdown';
 import { getHistory, clearHistory, FEATURE_LABELS, type HistoryEntry } from '../lib/history';
 import { Button } from '@/components/ui/button';
 
@@ -7,9 +8,9 @@ function EntryCard({ entry }: { entry: HistoryEntry }) {
   const date = new Date(entry.timestamp).toLocaleString();
 
   return (
-    <div className="border rounded-md p-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+    <div className="border rounded-md p-4 min-w-0 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <span className="text-xs font-semibold px-2 py-1 bg-gray-200 rounded-full">
             {FEATURE_LABELS[entry.feature]}
           </span>
@@ -25,16 +26,18 @@ function EntryCard({ entry }: { entry: HistoryEntry }) {
         </div>
         <button
           onClick={() => setExpanded(e => !e)}
-          className="text-sm text-gray-500 hover:text-gray-800"
+          className="text-sm text-gray-500 hover:text-gray-800 shrink-0"
         >
           {expanded ? 'Hide ▲' : 'Show ▼'}
         </button>
       </div>
 
-      <p className="mt-2 text-sm font-medium truncate">{entry.question}</p>
+      <p className="mt-2 text-sm font-medium truncate" title={entry.question}>
+        {entry.question}
+      </p>
 
       {expanded && (
-        <div className="mt-3 space-y-2 text-sm">
+        <div className="mt-3 space-y-2 text-sm break-words">
           {entry.userAnswer && (
             <div>
               <span className="font-semibold">You said: </span>
@@ -44,7 +47,9 @@ function EntryCard({ entry }: { entry: HistoryEntry }) {
           {entry.feedback && (
             <div>
               <span className="font-semibold">Feedback: </span>
-              <p className="text-gray-700 whitespace-pre-wrap mt-1">{entry.feedback}</p>
+              <div className="prose prose-sm max-w-none mt-1 text-gray-700">
+                <Markdown>{entry.feedback}</Markdown>
+              </div>
             </div>
           )}
         </div>
@@ -71,7 +76,7 @@ export default function HistoryPage() {
   }
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">History</h1>
         <Button variant="destructive" onClick={handleClear}>Clear All</Button>

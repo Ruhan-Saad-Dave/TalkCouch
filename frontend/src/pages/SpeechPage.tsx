@@ -47,9 +47,11 @@ export default function SpeechPage() {
       mediaRecorder.current.ondataavailable = (event) => {
         audioChunks.current.push(event.data);
       };
+      mediaRecorder.current.onstop = handleEvaluation;
       mediaRecorder.current.start();
       setIsRecording(true);
       setFeedback(null);
+      setError(null);
     } else {
       setError("Your browser doesn't support audio recording.");
     }
@@ -60,7 +62,6 @@ export default function SpeechPage() {
       mediaRecorder.current.stop();
       mediaRecorder.current.stream.getTracks().forEach(track => track.stop());
       setIsRecording(false);
-      mediaRecorder.current.onstop = handleEvaluation;
     }
   };
 
@@ -85,29 +86,29 @@ export default function SpeechPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold">Speech</h1>
-      <p className="mb-4">Deliver a speech on the given topic.</p>
-      
+      <p className="mb-4">Listen to the sentence, then repeat it clearly with accurate pronunciation.</p>
+
       <Button onClick={handleGetQuestion} disabled={loading}>
-        {loading ? 'Getting Topic...' : 'Get Topic'}
+        {loading ? 'Getting Sentence...' : 'Get Sentence'}
       </Button>
 
       {error && <p className="text-red-500 mt-4">{error}</p>}
 
       {question && (
         <div className="mt-6">
-          <h2 className="text-xl font-semibold">Your Topic:</h2>
+          <h2 className="text-xl font-semibold">Sentence:</h2>
           <p className="text-lg p-4 bg-gray-100 rounded-md">{question}</p>
 
           {audioUrl && (
             <div className="mt-4">
-                <h3 className="font-semibold">Listen to this for inspiration:</h3>
-                <audio controls src={audioUrl} />
+              <h3 className="font-semibold">Listen:</h3>
+              <audio controls src={audioUrl} />
             </div>
           )}
-          
+
           <div className="mt-4">
             {!isRecording ? (
-              <Button onClick={startRecording}>Start Recording</Button>
+              <Button onClick={startRecording} disabled={evaluating}>Start Recording</Button>
             ) : (
               <Button onClick={stopRecording} variant="destructive">Stop Recording</Button>
             )}

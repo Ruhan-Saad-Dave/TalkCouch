@@ -19,9 +19,10 @@ pip install uv
 uv sync
 ```
 
-Create a `.env` file in this directory:
+Create a `.env` file in this directory (see `.env.example`):
 ```
 GOOGLE_API_KEY=your_gemini_api_key_here
+REQUIRE_USER_API_KEY=false   # Set to true on public deployments to disable server key fallback
 ```
 
 ## Running
@@ -35,7 +36,7 @@ Interactive API docs: `http://localhost:8000/docs`
 
 ## API Reference
 
-All routes are prefixed with `/api`.
+All feature routes are prefixed with `/api`. A health check is available at `GET /health` (`{ "status": "ok", "requires_api_key": bool }`).
 
 ### Questions — `GET /api/questions/v1/`
 

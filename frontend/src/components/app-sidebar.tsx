@@ -24,12 +24,18 @@ const utilityItems = [
     { title: "Settings", icon: Settings, id: "settings" },
 ]
 
-export function AppSidebar({ onNavigate }: { onNavigate: (id: string) => void }) {
+export function AppSidebar({
+    activeTab,
+    onNavigate,
+}: {
+    activeTab: string;
+    onNavigate: (id: string) => void;
+}) {
     return (
         <Sidebar variant="sidebar" collapsible="icon">
             <SidebarHeader>
-                <SidebarMenuButton onClick={() => onNavigate('home')}>
-                    Talk Couch
+                <SidebarMenuButton isActive={activeTab === 'home'} onClick={() => onNavigate('home')}>
+                    <span className="font-semibold">Talk Couch</span>
                 </SidebarMenuButton>
             </SidebarHeader>
             <hr />
@@ -40,7 +46,11 @@ export function AppSidebar({ onNavigate }: { onNavigate: (id: string) => void })
                         <SidebarMenu>
                             {practiceItems.map((item) => (
                                 <SidebarMenuItem key={item.title}>
-                                    <SidebarMenuButton asChild onClick={() => onNavigate(item.id)}>
+                                    <SidebarMenuButton
+                                        asChild
+                                        isActive={activeTab === item.id}
+                                        onClick={() => onNavigate(item.id)}
+                                    >
                                         <button>
                                             <item.icon className="w-4 h-4" />
                                             <span>{item.title}</span>
@@ -58,7 +68,11 @@ export function AppSidebar({ onNavigate }: { onNavigate: (id: string) => void })
                         <SidebarMenu>
                             {utilityItems.map((item) => (
                                 <SidebarMenuItem key={item.title}>
-                                    <SidebarMenuButton asChild onClick={() => onNavigate(item.id)}>
+                                    <SidebarMenuButton
+                                        asChild
+                                        isActive={activeTab === item.id}
+                                        onClick={() => onNavigate(item.id)}
+                                    >
                                         <button>
                                             <item.icon className="w-4 h-4" />
                                             <span>{item.title}</span>

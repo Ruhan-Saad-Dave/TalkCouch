@@ -5,8 +5,14 @@ import string
 import json
 import io
 
-from src.services.v2.llm_service import LLMService
+from src.services.v2.llm_service import LLMService, _is_invalid_key_error
 from src.services.v2.media_service import MediaService
+
+
+def _stream_error_message(exc: Exception) -> str:
+    if _is_invalid_key_error(exc):
+        return "Invalid Google Gemini API key. Please check your key on the Settings page."
+    return "AI feedback failed. Please try again."
 
 
 class EvaluationService:
@@ -30,8 +36,8 @@ class EvaluationService:
             async for token in self.llm_service.stream_feedback(prompt):
                 if token:
                     yield json.dumps({"type": "token", "value": token})
-        except Exception:
-            yield json.dumps({"type": "error", "value": "AI feedback failed. Please try again."})
+        except Exception as exc:
+            yield json.dumps({"type": "error", "value": _stream_error_message(exc)})
 
     async def stream_scenario_feedback(self, scenario: str, user_answer: str):
         yield json.dumps({"type": "answer", "value": user_answer})
@@ -44,8 +50,8 @@ class EvaluationService:
             async for token in self.llm_service.stream_feedback(prompt):
                 if token:
                     yield json.dumps({"type": "token", "value": token})
-        except Exception:
-            yield json.dumps({"type": "error", "value": "AI feedback failed. Please try again."})
+        except Exception as exc:
+            yield json.dumps({"type": "error", "value": _stream_error_message(exc)})
 
     async def stream_summary_feedback(self, summary_question: str, user_answer: str):
         yield json.dumps({"type": "answer", "value": user_answer})
@@ -58,8 +64,8 @@ class EvaluationService:
             async for token in self.llm_service.stream_feedback(prompt):
                 if token:
                     yield json.dumps({"type": "token", "value": token})
-        except Exception:
-            yield json.dumps({"type": "error", "value": "AI feedback failed. Please try again."})
+        except Exception as exc:
+            yield json.dumps({"type": "error", "value": _stream_error_message(exc)})
 
     # --- Instant evaluations (Jumble, Speech) ---
 

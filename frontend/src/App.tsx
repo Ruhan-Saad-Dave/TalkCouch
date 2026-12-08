@@ -36,13 +36,13 @@ function App() {
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-screen">
-        <AppSidebar onNavigate={setActiveTab} />
-        <main className="flex-1 bg-slate-50 p-6">
+      <div className="flex min-h-screen w-full">
+        <AppSidebar activeTab={activeTab} onNavigate={setActiveTab} />
+        <main className="flex-1 min-w-0 bg-slate-50 p-6">
           <SidebarTrigger className="mb-4" />
 
-          <div className="max-w-7xl mx-auto">
-            <div className="bg-white rounded-xl shadow-sm border p-8 min-h-[500px]">
+          <div className="max-w-4xl mx-auto">
+            <div className="bg-white rounded-xl shadow-sm border p-8 min-h-[500px] min-w-0">
               {renderContent()}
             </div>
           </div>

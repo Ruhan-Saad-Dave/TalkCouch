@@ -85,8 +85,8 @@ You never manually call constructors. FastAPI resolves the entire dependency tre
 **File:** `src/core/llm.py`
 
 ```python
-@lru_cache(maxsize=128)
-def get_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
+@lru_cache(maxsize=1)
+def _get_default_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
         model="gemini-2.5-flash",
         temperature=0.7,
@@ -96,8 +96,8 @@ def get_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
 
 ### Key decisions
 
-**`@lru_cache(maxsize=128)` — per-key client caching**
-API keys can be supplied either per request via the `X-Api-Key` header (Bring Your Own Key from the Settings page) or via the server's `GOOGLE_API_KEY` environment variable. Caching the `ChatGoogleGenerativeAI` client by `api_key` avoids reconstructing API clients on every request while safely supporting multiple users with distinct keys.
+**Ephemeral BYOK clients (zero server-side key retention)**
+API keys can be supplied per request via the `X-Api-Key` header (Bring Your Own Key from the Settings page, stored in `sessionStorage` by default) or via the server's `GOOGLE_API_KEY` environment variable (which can be disabled on public deployments with `REQUIRE_USER_API_KEY=true`). User-supplied keys instantiate an ephemeral `ChatGoogleGenerativeAI` client for that single request and are **never cached in RAM, logged, or persisted to disk**. Only the optional server default key uses `@lru_cache(maxsize=1)`.
 
 **Temperature 0.7**
 A scale from 0 (deterministic) to 1+ (highly random). 0.7 balances creativity (varied topics each time) with coherence (answers still make sense).
@@ -433,8 +433,8 @@ Speech-to-text runs *before* `StreamingResponse` is returned so audio validation
 ### NDJSON Streaming over WebSockets
 Feedback delivery is strictly unidirectional (server → client) for the duration of a single HTTP request. Chunked HTTP streaming with newline-delimited JSON avoids WebSocket connection lifecycle management, heartbeats, and custom framing while remaining trivial to proxy behind Nginx or CloudFront.
 
-### Cached LLM Clients per API Key
-`get_llm_model(api_key)` is decorated with `@lru_cache(maxsize=128)`. Reusing `ChatGoogleGenerativeAI` instances per key eliminates per-request client initialization overhead while keeping Bring-Your-Own-Key (`X-Api-Key`) requests isolated.
+### Ephemeral BYOK Clients & Zero Key Retention
+When a user provides their own Gemini API key via `X-Api-Key`, the backend constructs an ephemeral `ChatGoogleGenerativeAI` client scoped strictly to that request instead of caching user secrets in server memory. Only the server's own optional fallback key uses `@lru_cache(maxsize=1)`, and setting `REQUIRE_USER_API_KEY=true` disables server fallback completely on public demos. All API responses also include `Cache-Control: no-store` and strict security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
 
 ### Async Unit Testing with Mocked Dependencies
 Tests use `pytest-asyncio` with `asyncio_mode = "auto"` configured in `pyproject.toml`. External dependencies (`LLMService`, `MediaService`) are injected as `AsyncMock` instances so evaluation logic is verified deterministically without live network calls.
