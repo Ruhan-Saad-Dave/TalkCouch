@@ -42,10 +42,10 @@ Add to your MCP client configuration (Claude Desktop, Cursor, Claude Code, Antig
 > **Tip:** Even without `GOOGLE_API_KEY`, the deterministic tools (`analyze_speech_transcript`, `score_pronunciation`, `score_jumble`) work completely offline and free.
 
 ### Remote Streamable HTTP
-When running the TalkCouch FastAPI backend, the Streamable HTTP MCP server is mounted automatically at:
+Connect directly to the hosted Streamable HTTP MCP endpoint (or `http://localhost:8000/mcp` when running locally):
 
 ```text
-http://localhost:8000/mcp
+https://talkcouch-backend.onrender.com/mcp
 ```
 
-Pass your personal key via the `X-Api-Key` header (never cached or stored on the server).
+Pass your personal key via the `X-Api-Key` header for AI coaching tools (never cached or stored on the server). Deterministic tools (`analyze_speech_transcript`, `score_pronunciation`, `score_jumble`) work with zero API key.

@@ -2,8 +2,12 @@
 
 [![CI](https://github.com/Ruhan-Saad-Dave/TalkCouch/actions/workflows/ci.yml/badge.svg)](https://github.com/Ruhan-Saad-Dave/TalkCouch/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Netlify-00C7B7?logo=netlify&logoColor=white)](https://talkcouch-app.netlify.app)
 
 An AI-powered communication training platform — combining a **FastAPI + React web app**, a **dual-transport MCP server** (`stdio` + Streamable HTTP), and a **hybrid Agent Skills pack** (`SKILL.md`) to help users sharpen spoken English, behavioral interviews, persuasion, and workplace communication.
+
+> **Live Demo:** https://talkcouch-app.netlify.app *(Bring Your Own Google Gemini API key via the **Settings** page — stored in browser `sessionStorage` by default and never cached or logged on the server; note that Render's free tier may take ~30s to wake on first request.)*
+> **Backend API & Docs:** https://talkcouch-backend.onrender.com/docs · **Streamable HTTP MCP:** `https://talkcouch-backend.onrender.com/mcp`
 
 ## Screenshots
 
