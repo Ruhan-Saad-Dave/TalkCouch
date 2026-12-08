@@ -5,9 +5,11 @@ Supports dual transport:
 - Remote Streamable HTTP mounted at `/mcp` on the FastAPI app
 """
 
+import os
 from typing import Any, Literal
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from src.core.errors import DomainError
 from src.core.llm import create_llm_model
@@ -17,6 +19,18 @@ from src.services.v2.evaluation_service import EvaluationService
 from src.services.v2.llm_service import LLMService
 from src.services.v2.media_service import MediaService
 from src.services.v2.question_service import QuestionService
+
+
+def _build_transport_security() -> TransportSecuritySettings:
+    raw = os.getenv("MCP_ALLOWED_HOSTS", "").strip()
+    if raw == "*":
+        return TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    extra_hosts = [h.strip() for h in raw.split(",") if h.strip()]
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=["localhost:*", "127.0.0.1:*", "testserver", *extra_hosts],
+    )
+
 
 mcp_server = FastMCP(
     name="TalkCouch",
@@ -29,6 +43,7 @@ mcp_server = FastMCP(
     stateless_http=True,
     json_response=True,
     streamable_http_path="/",
+    transport_security=_build_transport_security(),
 )
 
 
