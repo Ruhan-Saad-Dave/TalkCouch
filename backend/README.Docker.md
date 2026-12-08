@@ -16,6 +16,8 @@ docker compose up --build
 |---------|-----|
 | Frontend | http://localhost:80 |
 | Backend API | http://localhost:8000 |
+| Health check | http://localhost:8000/health |
+| Streamable HTTP MCP | http://localhost:8000/mcp |
 | API docs | http://localhost:8000/docs |
 
 ## Running backend only
@@ -28,10 +30,12 @@ docker run -p 8000:8000 --env-file .env talkcouch-backend
 
 ## Environment variables
 
-The backend container reads from `backend/.env`. Create this file before building:
+The backend container reads from `backend/.env` (see `backend/.env.example`). Create this file before building:
 
-```
+```env
 GOOGLE_API_KEY=your_gemini_api_key_here
+REQUIRE_USER_API_KEY=false   # Set to true on public deployments so visitors use their own key
+CORS_ORIGINS=http://localhost:80,http://localhost:5173
 ```
 
 The frontend's `VITE_API_URL` is set at **build time** via a Docker build arg (default: `http://localhost:8000`). Override it when building for a different host:

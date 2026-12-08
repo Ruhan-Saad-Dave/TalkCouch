@@ -115,7 +115,10 @@ Create the environment file:
 
 ```bash
 cat <<EOF > ~/backend.env
-GOOGLE_API_KEY=your_real_google_api_key
+# Recommended for public deployments so visitors supply their own key via Settings:
+REQUIRE_USER_API_KEY=true
+# Optional fallback key if you set REQUIRE_USER_API_KEY=false:
+# GOOGLE_API_KEY=your_real_google_api_key
 CORS_ORIGINS=https://yourdomain.com,https://d1234abcd.cloudfront.net
 EOF
 chmod 600 ~/backend.env
@@ -141,7 +144,7 @@ Verify it's running:
 
 ```bash
 docker ps
-curl http://localhost:8000/docs
+curl http://localhost:8000/health
 ```
 
 ---
@@ -223,11 +226,9 @@ Add these secrets to your GitHub repository (**Settings → Secrets → Actions*
 | `S3_BUCKET`            | `talkcouch-frontend`                            |
 | `CLOUDFRONT_DIST_ID`   | CloudFront distribution ID                      |
 
-After setting secrets, every push to `main` will:
+After setting secrets, trigger **Deploy to AWS** manually from the GitHub **Actions** tab (`workflow_dispatch`), or add `push: branches: [main]` to [.github/workflows/deploy.yml](.github/workflows/deploy.yml) to auto-deploy on every push:
 1. Build the backend image, push to ECR, and restart the container on EC2
 2. Build the frontend and sync to S3, then invalidate CloudFront
-
-The workflow file is at [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
 
 ---
 

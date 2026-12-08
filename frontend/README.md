@@ -1,97 +1,91 @@
 # TalkCouch Frontend
 
-React + TypeScript SPA for the TalkCouch communication skills practice app.
+React 19 + TypeScript SPA for the TalkCouch communication training platform.
 
 ## Requirements
 
-- Node.js v18+
+- Node.js v22+
 - npm
-- The backend server running at `http://localhost:8000`
+- Backend API running at `http://localhost:8000` (or configured via `VITE_API_URL`)
 
 ## Setup
 
 ```bash
 npm install
-```
-
-Create a `.env` file in this directory:
-```
-VITE_API_URL=http://localhost:8000
+cp .env.example .env    # sets VITE_API_URL=http://localhost:8000
 ```
 
 ## Running
 
 ```bash
 npm run dev      # development server at http://localhost:5173
-npm run build    # production build
+npm run build    # strict TypeScript typecheck (tsc -b) + production Vite build
 npm run preview  # preview production build locally
 ```
 
 ## Features
 
 | Page | What it does |
-|------|-------------|
-| **JAM** | Fetches a random topic, starts a 60-second countdown, records audio, sends to backend for LLM evaluation |
-| **Jumble** | Fetches 10 shuffled sentences, accepts typed answers, shows per-sentence correct/incorrect with the right answer revealed |
-| **Scenario** | Fetches a scenario, records the user's spoken response, sends for LLM evaluation |
-| **Speech** | Fetches a sentence + plays TTS audio, records the user repeating it, shows pronunciation similarity score |
-| **Summary** | Fetches a paragraph + plays TTS audio, records the user's verbal explanation, sends for LLM evaluation |
-| **History** | Reads session history from localStorage and displays all past attempts as expandable cards |
-| **Settings** | Lets users save or remove their personal Google Gemini API key in localStorage (sent via `X-Api-Key`) |
-
-Every page has a **Try Another** button after feedback is shown. All completed sessions are saved to localStorage automatically.
-
-Feedback from the LLM is rendered as formatted markdown (bold, bullet points).
+|------|--------------|
+| **JAM** | 60-second auto-stop countdown timer, voice recording, live Speech Analytics + streaming Gemini feedback |
+| **Interview (STAR)** | Role selector (SWE, AI/ML, PM, Leadership), voice or typed answer, streaming 1–10 STAR scorecard + follow-up probe |
+| **Debate** | Two-round assigned-stance debate (voice or text opening → AI counter-argument → rebuttal → judge critique) |
+| **Roleplay** | Multi-turn workplace simulations (deadlines, upset client, architecture pitch, salary negotiation) + coaching debrief |
+| **Jumble** | 10 shuffled sentences with colour-coded exact-match highlighting (`✓`/`✗`) and character accuracy |
+| **Speech** | Multi-accent TTS playback, voice recording, pronunciation similarity %, missed-word highlights, and Speech Analytics |
+| **Scenarios** | Real-life situation prompt with voice recording, Speech Analytics, and streaming feedback |
+| **Summary** | Multi-accent TTS paragraph playback, verbal summary recording, Speech Analytics, and streaming feedback |
+| **History & Progress** | Summary metrics (sessions, avg WPM, avg filler rate, words practiced), filler-rate trend chart, module filters, expandable Markdown cards |
+| **Settings** | BYOK Gemini API key (`sessionStorage` default + opt-in `localStorage` + masked preview) and Difficulty & TTS Accent preferences |
 
 ## Project Structure
 
-```
+```text
 frontend/
 ├── src/
 │   ├── components/
-│   │   ├── ui/              # shadcn/ui components
-│   │   └── app-sidebar.tsx  # Navigation sidebar
+│   │   ├── ui/                  # shadcn/ui primitives
+│   │   ├── app-sidebar.tsx      # Navigation sidebar with active tab highlight
+│   │   └── speech-metrics.tsx   # Reusable WPM, pace, filler-word, and vocab variety pills
 │   ├── pages/
 │   │   ├── JamPage.tsx
+│   │   ├── InterviewPage.tsx
+│   │   ├── DebatePage.tsx
+│   │   ├── RoleplayPage.tsx
 │   │   ├── JumblePage.tsx
-│   │   ├── ScenarioPage.tsx
 │   │   ├── SpeechPage.tsx
+│   │   ├── ScenarioPage.tsx
 │   │   ├── SummaryPage.tsx
-│   │   ├── HistoryPage.tsx  # Session history browser
-│   │   └── SettingsPage.tsx # BYOK Gemini API key configuration
+│   │   ├── HistoryPage.tsx      # Progress dashboard + session history
+│   │   └── SettingsPage.tsx     # BYOK key privacy controls + difficulty/accent preferences
 │   ├── services/
-│   │   └── api.ts           # All backend API calls + NDJSON stream reader
+│   │   └── api.ts               # REST helpers + typed NDJSON ReadableStream reader
 │   ├── lib/
-│   │   ├── apiKey.ts        # localStorage API key helpers
-│   │   ├── utils.ts         # shadcn cn() utility
-│   │   └── history.ts       # localStorage history (saveEntry, getHistory, clearHistory)
-│   ├── App.tsx              # Layout + sidebar-based navigation
-│   ├── Home.tsx             # Landing page
-│   └── main.tsx             # Entry point
-├── components.json          # shadcn/ui config
-├── nginx.conf               # SPA routing for Docker deployment
-├── Dockerfile               # Multi-stage: node build → nginx serve
-├── vite.config.ts           # Vite config + @ path alias
-├── tsconfig.app.json        # TypeScript config (strict mode)
-└── .env                     # VITE_API_URL
+│   │   ├── apiKey.ts            # sessionStorage-first BYOK key storage + masking
+│   │   ├── preferences.ts       # Difficulty & TTS accent preferences
+│   │   ├── history.ts           # localStorage session history (last 50 entries)
+│   │   └── utils.ts             # shadcn cn() utility
+│   ├── App.tsx                  # Full-width layout + sidebar routing
+│   ├── Home.tsx                 # Landing overview
+│   └── main.tsx                 # Entry point
+├── nginx.conf                   # SPA routing for Docker deployment
+├── Dockerfile                   # Multi-stage: node:22-alpine build → nginx:alpine serve
+├── vite.config.ts               # Vite config + @ path alias
+├── tsconfig.app.json            # Strict TypeScript config
+└── .env.example                 # VITE_API_URL template
 ```
 
 ## Tech Stack
 
-- **React 19** — UI framework
-- **TypeScript** — strict mode enabled (`noUnusedLocals`, `noUnusedParameters`)
-- **Vite** — build tool with `@tailwindcss/vite` plugin
-- **Tailwind CSS v4** — utility-first styling
-- **shadcn/ui** — component library (new-york style, neutral base)
-- **react-markdown** + **@tailwindcss/typography** — renders LLM feedback as formatted markdown
-- **lucide-react** — icons
+- **React 19** + **TypeScript** (strict mode)
+- **Vite** + **Tailwind CSS v4** + **@tailwindcss/typography**
+- **shadcn/ui** + **lucide-react**
+- **react-markdown** (v10) for progressive streaming & saved coaching feedback
 
 ## API Communication
 
-All requests go through `src/services/api.ts`.
-
-- Audio evaluation requests use `multipart/form-data` (audio blob + text fields)
-- Jumble evaluation uses a JSON body
-- Backend errors are read from the `detail` field of the JSON response and shown directly to the user
-
-Audio received from the backend (for Speech and Summary) is base64-encoded MP3, decoded in the browser and played via an `<audio>` element.
+All requests go through `src/services/api.ts`:
+- Reads `X-Api-Key` from `sessionStorage` (default) or opt-in `localStorage`.
+- Automatically attaches `difficulty` and `accent` query parameters from user preferences.
+- Consumes NDJSON evaluation streams (`answer`, `metrics`, `token`, `error` chunks) via Fetch `ReadableStream`.
+- Surfaces backend `{ detail }` error messages cleanly across all modules.
