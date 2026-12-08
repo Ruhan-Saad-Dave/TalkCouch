@@ -4,10 +4,13 @@
   base = "frontend"
   publish = "dist"
   command = "npm run build"
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml"
 
 [build.environment]
   NODE_VERSION = "22"
+
+[context.production.environment]
+  VITE_API_URL = "https://talkcouch-backend.onrender.com"
 
 [[redirects]]
   from = "/*"
