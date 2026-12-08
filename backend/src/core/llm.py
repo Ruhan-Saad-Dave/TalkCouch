@@ -2,8 +2,10 @@ from functools import lru_cache
 import os
 
 from dotenv import load_dotenv
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header
 from langchain_google_genai import ChatGoogleGenerativeAI
+
+from src.core.errors import MissingApiKeyError
 
 load_dotenv()
 
@@ -22,35 +24,35 @@ def _get_default_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
     )
 
 
-def _resolve_api_key(x_api_key: str | None = Header(default=None)) -> tuple[str, bool]:
-    user_key = (x_api_key or "").strip()
-    if user_key:
-        return user_key, True
+def create_llm_model(user_api_key: str | None = None) -> ChatGoogleGenerativeAI:
+    """Framework-agnostic LLM factory used by both FastAPI and the MCP server.
+
+    User-supplied API keys are never cached in RAM across requests.
+    """
+    cleaned = (user_api_key or "").strip()
+    if cleaned:
+        return ChatGoogleGenerativeAI(
+            model="gemini-2.5-flash",
+            temperature=0.7,
+            google_api_key=cleaned,
+        )
 
     if is_user_api_key_required():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="An API key is required. Please add your Google Gemini API key on the Settings page.",
+        raise MissingApiKeyError(
+            "An API key is required. Please add your Google Gemini API key on the Settings page."
         )
 
     server_key = os.getenv("GOOGLE_API_KEY", "").strip()
     if not server_key:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="No API key provided. Please add your Google Gemini API key on the Settings page.",
-        )
-    return server_key, False
+        raise MissingApiKeyError()
+    return _get_default_llm_model(server_key)
+
+
+def _resolve_api_key_header(x_api_key: str | None = Header(default=None)) -> str | None:
+    return x_api_key
 
 
 def get_llm_model_dep(
-    key_info: tuple[str, bool] = Depends(_resolve_api_key),
+    x_api_key: str | None = Depends(_resolve_api_key_header),
 ) -> ChatGoogleGenerativeAI:
-    api_key, is_user_key = key_info
-    # Never cache user-supplied API keys in process RAM across requests.
-    if is_user_key:
-        return ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash",
-            temperature=0.7,
-            google_api_key=api_key,
-        )
-    return _get_default_llm_model(api_key)
+    return create_llm_model(x_api_key)

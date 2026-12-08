@@ -1,17 +1,27 @@
-from pydub import AudioSegment, effects
-from gtts import gTTS
-from fastapi import HTTPException, status
-import speech_recognition as sr
 import io
-import os
+
+from gtts import gTTS
+from pydub import AudioSegment, effects
+import speech_recognition as sr
+
+from src.core.errors import AudioValidationError, UpstreamServiceError
+
+ACCENT_TLD_MAP = {
+    "us": "com",
+    "uk": "co.uk",
+    "in": "co.in",
+    "au": "com.au",
+}
+
 
 class SpeechService:
     def __init__(self):
         self.recognizer = sr.Recognizer()
 
-    async def speech_to_text(self, audio_file: io.BytesIO) -> str:
+    async def speech_to_text_with_duration(self, audio_file: io.BytesIO) -> tuple[str, float]:
         try:
             audio_segment = AudioSegment.from_file(audio_file)
+            duration_sec = round(len(audio_segment) / 1000.0, 2)
             audio_segment = effects.normalize(audio_segment)
             audio_segment = audio_segment.set_channels(1)
             wav_io = io.BytesIO()
@@ -23,32 +33,27 @@ class SpeechService:
                 audio_data = self.recognizer.record(source)
 
             text = self.recognizer.recognize_google(audio_data)
-            return text
+            return text, duration_sec
         except sr.UnknownValueError:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Could not understand your audio. Please speak clearly and try again."
+            raise AudioValidationError(
+                "Could not understand your audio. Please speak clearly and try again."
             )
         except sr.RequestError as e:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"Speech recognition service unavailable: {e}"
-            )
+            raise UpstreamServiceError(f"Speech recognition service unavailable: {e}")
         except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to process audio: {str(e)}"
-            )
+            raise AudioValidationError(f"Failed to process audio: {str(e)}", status_code=500)
 
-    async def text_to_speech(self, text: str) -> io.BytesIO:
+    async def speech_to_text(self, audio_file: io.BytesIO) -> str:
+        text, _ = await self.speech_to_text_with_duration(audio_file)
+        return text
+
+    async def text_to_speech(self, text: str, accent: str = "us") -> io.BytesIO:
+        tld = ACCENT_TLD_MAP.get((accent or "us").lower(), "com")
         try:
-            tts = gTTS(text=text, lang="en")
+            tts = gTTS(text=text, lang="en", tld=tld)
             audio_fp = io.BytesIO()
             tts.write_to_fp(audio_fp)
             audio_fp.seek(0)
             return audio_fp
         except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"Text-to-speech service unavailable: {str(e)}"
-            )
+            raise UpstreamServiceError(f"Text-to-speech service unavailable: {e}")

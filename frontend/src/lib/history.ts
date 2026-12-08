@@ -1,9 +1,21 @@
+import type { SpeechMetrics } from '../services/api';
+
 const STORAGE_KEY = 'talkcouch_history';
 const MAX_ENTRIES = 50;
 
+export type PracticeFeature =
+  | 'jam'
+  | 'jumble'
+  | 'scenario'
+  | 'speech'
+  | 'summary'
+  | 'interview'
+  | 'debate'
+  | 'roleplay';
+
 export type HistoryEntry = {
   id: string;
-  feature: 'jam' | 'jumble' | 'scenario' | 'speech' | 'summary';
+  feature: PracticeFeature;
   timestamp: number;
   question: string;
   userAnswer?: string;
@@ -11,6 +23,7 @@ export type HistoryEntry = {
   accuracy?: string;
   score?: number;
   totalScore?: number;
+  metrics?: SpeechMetrics;
 };
 
 export function getHistory(): HistoryEntry[] {
@@ -37,10 +50,13 @@ export function clearHistory(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
 
-export const FEATURE_LABELS: Record<HistoryEntry['feature'], string> = {
+export const FEATURE_LABELS: Record<PracticeFeature, string> = {
   jam: 'JAM',
   jumble: 'Jumble',
   scenario: 'Scenario',
   speech: 'Speech',
   summary: 'Summary',
+  interview: 'Interview',
+  debate: 'Debate',
+  roleplay: 'Roleplay',
 };

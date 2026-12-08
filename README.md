@@ -3,7 +3,7 @@
 [![CI](https://github.com/Ruhan-Saad-Dave/TalkCouch/actions/workflows/ci.yml/badge.svg)](https://github.com/Ruhan-Saad-Dave/TalkCouch/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-An AI-powered communication skills practice web application built to help users improve spoken English, pronunciation, vocabulary, and structured thinking through real-time interactive exercises.
+An AI-powered communication training platform — combining a **FastAPI + React web app**, a **dual-transport MCP server** (`stdio` + Streamable HTTP), and a **hybrid Agent Skills pack** (`SKILL.md`) to help users sharpen spoken English, behavioral interviews, persuasion, and workplace communication.
 
 ## Screenshots
 
@@ -19,45 +19,64 @@ An AI-powered communication skills practice web application built to help users 
 
 | Module | Description | Evaluation Method |
 |--------|-------------|-------------------|
-| **JAM (Just A Minute)** | Generates a random topic with a 60-second countdown timer that automatically stops recording | Audio STT → streaming Gemini feedback |
-| **Jumble** | Generates 10 shuffled sentences to unscramble, with per-sentence exact-match highlighting and accuracy scoring | Deterministic character & exact-match scoring |
-| **Scenario** | Presents a real-life communication scenario and evaluates the user's spoken response | Audio STT → streaming Gemini feedback |
-| **Speech** | Reads a sentence aloud via TTS; the user repeats it back and receives a pronunciation similarity score | Audio STT → `difflib.SequenceMatcher` scoring |
-| **Summary** | Reads a short paragraph aloud via TTS; the user summarizes it verbally for comprehension feedback | Audio STT → streaming Gemini feedback |
-| **History** | Saves completed practice sessions locally in the browser with expandable cards for past answers and feedback | Client-side `localStorage` (last 50 sessions) |
-| **Settings** | Lets users supply their own Google Gemini API key (stored locally in the browser and sent via `X-Api-Key`) | Bring-Your-Own-Key (BYOK) support |
+| **JAM (Just A Minute)** | Random topic with a 60-second auto-stop countdown timer | Audio STT + Speech Analytics → streaming Gemini feedback |
+| **Mock Interview (STAR)** | Role-tailored behavioral questions (SWE, AI/ML, PM, Leadership) via voice or text | Speech Analytics → streaming 1–10 STAR rubric + follow-up probe |
+| **Debate & Rebuttal** | Two-round debate with an assigned stance (`For`/`Against`) and AI counter-arguments | Speech Analytics → streaming persuasion & rebuttal critique |
+| **Workplace Roleplay** | Multi-turn realistic simulations (deadlines, upset clients, pitches, salary negotiation) | Stateless turn history → streaming coaching debrief |
+| **Jumble** | 10 shuffled sentences with per-sentence exact-match highlighting and accuracy scoring | Deterministic character & exact-match scoring |
+| **Speech** | Multi-accent TTS sentence playback (`US`, `UK`, `IN`, `AU`) and pronunciation check | Audio STT → `difflib.SequenceMatcher` + missed-word diff |
+| **Scenario** | Real-life communication scenario with spoken response evaluation | Audio STT + Speech Analytics → streaming Gemini feedback |
+| **Summary** | Multi-accent TTS paragraph playback followed by verbal summarization | Audio STT + Speech Analytics → streaming Gemini feedback |
+| **History & Progress** | Local progress dashboard (avg WPM, filler-word trend chart, module filters, expandable cards) | Client-side `localStorage` (last 50 sessions) |
+| **Settings (BYOK)** | Personal Gemini API key (`sessionStorage` by default, zero server retention) + difficulty & accent preferences | Ephemeral `X-Api-Key` header per request |
 
 ## Architecture Highlights
 
 ```mermaid
 flowchart LR
     UI["React + TypeScript SPA"] -->|"REST + Multipart Audio"| API["FastAPI (api/v1)"]
-    API -->|"NDJSON Token Stream"| UI
-    API --> SVC["Service Layer (services/v2)"]
-    SVC --> LLM["Gemini 2.5 Flash (LangChain)"]
+    Agents["AI Agents (Claude / Cursor / Codex)"] -->|"stdio / Streamable HTTP"| MCP["TalkCouch MCP Server"]
+    API -->|"NDJSON Stream (answer + metrics + tokens)"| UI
+    API --> SVC["Shared Services & Analytics"]
+    MCP --> SVC
+    SVC --> LLM["Ephemeral BYOK Gemini 2.5 Flash"]
     SVC --> STT["pydub + Google STT"]
-    SVC --> TTS["gTTS (Base64 MP3)"]
+    SVC --> TTS["Multi-Accent gTTS"]
 ```
 
-- **3-Layer FastAPI Backend:** Clean separation between API routing (`src/api/v1/`), business orchestration (`src/services/v2/`), and external I/O (`src/core/`), wired via FastAPI dependency injection.
-- **Real-Time Streaming Feedback:** JAM, Scenario, and Summary evaluations stream token-by-token using LangChain's `astream` over FastAPI `StreamingResponse` (NDJSON), consumed by a typed Fetch `ReadableStream` async generator on the frontend.
-- **In-Memory Audio Pipeline:** Browser WebM recordings are transcoded to normalized mono WAV in memory (`io.BytesIO` + `pydub`) before transcription, avoiding temporary disk writes and surfacing HTTP 400/503 errors before streaming begins.
-- **Containerized & CI/CD Ready:** Multi-stage Docker builds (Node → nginx for the frontend, Python 3.12-slim + `uv` + FFmpeg for the backend) with an automated GitHub Actions deployment workflow for AWS (ECR + EC2 + S3 + CloudFront).
+- **Shared Domain Layer:** FastAPI REST routes, Streamable HTTP MCP (`/mcp`), and the local `stdio` MCP CLI (`talkcouch-mcp`) all invoke the same framework-agnostic services and deterministic speech analytics engine (WPM pacing, multi-word filler detection, lexical diversity).
+- **Zero-Retention BYOK Privacy:** User-supplied `X-Api-Key` headers instantiate ephemeral per-request LLM clients (never cached in RAM, logged, or persisted to disk), stored in `sessionStorage` by default with an optional `REQUIRE_USER_API_KEY=true` server lock for public deployments.
+- **Real-Time NDJSON Streaming:** Evaluation endpoints stream `answer`, deterministic `metrics`, and token-by-token coaching `token` chunks over FastAPI `StreamingResponse`, parsed via a typed Fetch `ReadableStream` async generator.
+- **In-Memory Audio Pipeline & Guards:** Browser WebM recordings are validated (10 MB cap) and transcoded to normalized mono WAV in memory (`io.BytesIO` + `pydub`) before transcription, surfacing HTTP `400`/`413`/`503` errors before streaming starts.
 
 For a detailed breakdown of system flows and architectural tradeoffs, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## MCP Server & Agent Skills
+
+TalkCouch ships with both an **MCP server** and standalone/hybrid **`SKILL.md` skills** for Claude Code, Cursor, Codex, and Antigravity:
+
+- **Deterministic MCP Tools (Zero API Key Required):** `analyze_speech_transcript`, `score_pronunciation`, `score_jumble`
+- **AI Coaching MCP Tools:** `generate_practice_prompt`, `evaluate_communication`, `roleplay_next_turn`
+- **Reusable MCP Prompts:** `star_interview_drill`, `debate_sparring`, `workplace_roleplay`
+- **Hybrid Agent Skills (`skills/`):**
+  - [`talkcouch-interview-coach`](skills/talkcouch-interview-coach/SKILL.md) — Behavioral STAR & technical explanation coach
+  - [`talkcouch-communication-trainer`](skills/talkcouch-communication-trainer/SKILL.md) — JAM, Debate, Summary & Roleplay workflows
+
+See [skills/README.md](skills/README.md) for local `stdio` (`uv run talkcouch-mcp`) and remote Streamable HTTP (`/mcp`) configuration snippets.
+
 ## Tech Stack
 
-- **Backend:** Python 3.12, FastAPI, Uvicorn, LangChain, Google Gemini (`gemini-2.5-flash`), gTTS, SpeechRecognition, pydub, pytest
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, React Router, react-markdown
-- **Infrastructure:** Docker, Docker Compose, Nginx, GitHub Actions, AWS (ECR, EC2, S3, CloudFront)
+- **Backend & MCP:** Python 3.12, FastAPI, FastMCP (`mcp`), Uvicorn, LangChain, Google Gemini (`gemini-2.5-flash`), gTTS, SpeechRecognition, pydub, pytest
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, react-markdown
+- **Infrastructure:** Docker, Docker Compose, Nginx, GitHub Actions CI/CD, AWS (ECR, EC2, S3, CloudFront)
 
 ## Project Structure
 
 ```
 TalkCouch/
-├── backend/                # FastAPI server (question generation, STT/TTS, evaluation, tests)
+├── backend/                # FastAPI server, shared services, MCP server (stdio + /mcp), tests
 ├── frontend/               # React + TypeScript + Vite SPA
+├── skills/                 # Hybrid Agent Skills pack (SKILL.md + rubrics + stdlib analyzer)
 ├── deploy/                 # AWS deployment helper scripts (ECR, EC2, S3/CloudFront)
 ├── docs/screenshots/       # Application UI screenshots
 ├── .github/workflows/      # GitHub Actions CI (tests/build) and AWS CD pipelines
@@ -78,8 +97,8 @@ TalkCouch/
 ### Option 1: Docker Compose (Recommended)
 
 ```bash
-# Create backend/.env with your Gemini API key
-echo "GOOGLE_API_KEY=your_gemini_api_key_here" > backend/.env
+# Copy example env and add your Gemini API key
+cp backend/.env.example backend/.env
 
 # Build and start both services
 docker compose up --build
@@ -87,6 +106,8 @@ docker compose up --build
 
 - **Frontend:** `http://localhost:80`
 - **Backend API:** `http://localhost:8000`
+- **Health Check:** `http://localhost:8000/health`
+- **Streamable HTTP MCP:** `http://localhost:8000/mcp`
 - **Interactive API Docs (Swagger):** `http://localhost:8000/docs`
 
 ### Option 2: Local Development
@@ -96,17 +117,7 @@ docker compose up --build
 ```bash
 cd backend
 uv sync
-```
-
-Create `backend/.env`:
-
-```env
-GOOGLE_API_KEY=your_gemini_api_key_here
-```
-
-Run the server:
-
-```bash
+cp .env.example .env    # add GOOGLE_API_KEY
 uv run uvicorn main:app --reload
 ```
 
@@ -115,17 +126,7 @@ uv run uvicorn main:app --reload
 ```bash
 cd frontend
 npm install
-```
-
-Create `frontend/.env`:
-
-```env
-VITE_API_URL=http://localhost:8000
-```
-
-Run the dev server:
-
-```bash
+cp .env.example .env    # sets VITE_API_URL=http://localhost:8000
 npm run dev
 ```
 
@@ -133,16 +134,17 @@ Open `http://localhost:5173`.
 
 ## Running Tests
 
-Backend unit tests cover Jumble and Speech evaluation logic using `pytest` and `pytest-asyncio` with mocked service dependencies:
+Backend unit, API, streaming, analytics, MCP, and skill-script tests run with `pytest` and `pytest-asyncio`:
 
 ```bash
 cd backend
-uv run pytest
+uv run pytest -v
 ```
 
 ## Documentation
 
 - [Architecture & System Design](ARCHITECTURE.md)
+- [Agent Skills & MCP Setup](skills/README.md)
 - [Backend API Reference](backend/README.md)
 - [Frontend Overview](frontend/README.md)
 - [Docker Setup](backend/README.Docker.md)

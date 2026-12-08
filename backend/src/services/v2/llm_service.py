@@ -1,7 +1,7 @@
 import logging
 from typing import AsyncGenerator
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from google.api_core.exceptions import (
     InvalidArgument,
     PermissionDenied,
@@ -10,6 +10,7 @@ from google.api_core.exceptions import (
 )
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from src.core.errors import DomainError, InvalidApiKeyError, RateLimitError
 from src.core.llm import get_llm_model_dep
 
 logger = logging.getLogger(__name__)
@@ -25,44 +26,58 @@ _EVALUATION_SYSTEM = (
     "Use **bold** for key terms only. Do not use single asterisks for italics."
 )
 
+_INTERACTION_SYSTEM = (
+    "You are an interactive communication sparring partner. "
+    "Stay completely in character, respond concisely in 2-4 natural spoken sentences, "
+    "and challenge the user constructively without breaking character."
+)
 
-def _is_invalid_key_error(exc: Exception) -> bool:
+
+def is_invalid_key_error(exc: Exception) -> bool:
     if isinstance(exc, (Unauthenticated, PermissionDenied)):
         return True
     if isinstance(exc, InvalidArgument) and "api key" in str(exc).lower():
         return True
-    return "api_key_invalid" in str(exc).lower() or "api key not valid" in str(exc).lower()
+    msg = str(exc).lower()
+    return "api_key_invalid" in msg or "api key not valid" in msg
+
+
+# Backwards-compatible alias
+_is_invalid_key_error = is_invalid_key_error
 
 
 class LLMService:
     def __init__(self, llm_model=Depends(get_llm_model_dep)):
         self.llm_model = llm_model
 
-    async def get_question(self, instruction: str) -> str:
+    async def _invoke(self, system_prompt: str, user_prompt: str) -> str:
         try:
             result = await self.llm_model.ainvoke([
-                SystemMessage(content=_QUESTION_SYSTEM),
-                HumanMessage(content=instruction),
+                SystemMessage(content=system_prompt),
+                HumanMessage(content=user_prompt),
             ])
             return result.content
         except ResourceExhausted:
             logger.warning("LLM request rate-limited (ResourceExhausted)")
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="The AI model is currently overloaded or rate-limited. Please try again later.",
-            )
+            raise RateLimitError()
         except Exception as e:
-            if _is_invalid_key_error(e):
+            if is_invalid_key_error(e):
                 logger.warning("LLM request rejected due to invalid API key (%s)", type(e).__name__)
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid Google Gemini API key. Please check your key on the Settings page.",
-                )
+                raise InvalidApiKeyError()
             logger.error("Unexpected LLM error (%s)", type(e).__name__)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="An unexpected error occurred with the AI model. Please try again later.",
+            raise DomainError(
+                "An unexpected error occurred with the AI model. Please try again later.",
+                status_code=500,
             )
+
+    async def get_question(self, instruction: str) -> str:
+        return await self._invoke(_QUESTION_SYSTEM, instruction)
+
+    async def get_interaction_reply(self, prompt: str) -> str:
+        return await self._invoke(_INTERACTION_SYSTEM, prompt)
+
+    async def get_evaluation(self, prompt: str) -> str:
+        return await self._invoke(_EVALUATION_SYSTEM, prompt)
 
     async def stream_feedback(self, prompt: str) -> AsyncGenerator[str, None]:
         async for chunk in self.llm_model.astream([

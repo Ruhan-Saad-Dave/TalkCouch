@@ -1,7 +1,8 @@
 import { useState, useRef } from 'react';
-import { getSummaryQuestion, streamEvaluateSummary } from '../services/api';
+import { getSummaryQuestion, streamEvaluateSummary, type SpeechMetrics } from '../services/api';
 import { saveEntry } from '../lib/history';
 import { Button } from '@/components/ui/button';
+import { SpeechMetricsBar } from '@/components/speech-metrics';
 import Markdown from 'react-markdown';
 
 export default function SummaryPage() {
@@ -12,6 +13,7 @@ export default function SummaryPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [userAnswer, setUserAnswer] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<SpeechMetrics | null>(null);
   const [feedbackText, setFeedbackText] = useState('');
 
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -23,6 +25,7 @@ export default function SummaryPage() {
     setQuestion(null);
     setAudioUrl(null);
     setUserAnswer(null);
+    setMetrics(null);
     setFeedbackText('');
     try {
       const data = await getSummaryQuestion();
@@ -68,6 +71,7 @@ export default function SummaryPage() {
     audioChunks.current = [];
 
     let transcribedAnswer = '';
+    let capturedMetrics: SpeechMetrics | undefined;
     let fullFeedback = '';
 
     try {
@@ -75,6 +79,9 @@ export default function SummaryPage() {
         if (chunk.type === 'answer') {
           transcribedAnswer = chunk.value;
           setUserAnswer(chunk.value);
+        } else if (chunk.type === 'metrics') {
+          capturedMetrics = chunk.value;
+          setMetrics(chunk.value);
         } else if (chunk.type === 'token') {
           fullFeedback += chunk.value;
           setFeedbackText(prev => prev + chunk.value);
@@ -83,7 +90,13 @@ export default function SummaryPage() {
           return;
         }
       }
-      saveEntry({ feature: 'summary', question, userAnswer: transcribedAnswer, feedback: fullFeedback });
+      saveEntry({
+        feature: 'summary',
+        question,
+        userAnswer: transcribedAnswer,
+        feedback: fullFeedback,
+        metrics: capturedMetrics,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -134,6 +147,7 @@ export default function SummaryPage() {
           <div className="p-4 bg-gray-100 rounded-md">
             <h3 className="font-semibold">What you said:</h3>
             <p className="italic text-gray-700">"{userAnswer}"</p>
+            <SpeechMetricsBar metrics={metrics} />
             {feedbackText && (
               <>
                 <h3 className="font-semibold mt-4">Our analysis:</h3>

@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
-import { getJamQuestion, streamEvaluateJam } from '../services/api';
+import { getJamQuestion, streamEvaluateJam, type SpeechMetrics } from '../services/api';
 import { saveEntry } from '../lib/history';
 import { Button } from '@/components/ui/button';
+import { SpeechMetricsBar } from '@/components/speech-metrics';
 import Markdown from 'react-markdown';
 
 export default function JamPage() {
@@ -12,6 +13,7 @@ export default function JamPage() {
   const [evaluating, setEvaluating] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [userAnswer, setUserAnswer] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<SpeechMetrics | null>(null);
   const [feedbackText, setFeedbackText] = useState('');
 
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -27,6 +29,7 @@ export default function JamPage() {
     setError(null);
     setQuestion(null);
     setUserAnswer(null);
+    setMetrics(null);
     setFeedbackText('');
     try {
       const data = await getJamQuestion();
@@ -89,6 +92,7 @@ export default function JamPage() {
     audioChunks.current = [];
 
     let transcribedAnswer = '';
+    let capturedMetrics: SpeechMetrics | undefined;
     let fullFeedback = '';
 
     try {
@@ -96,6 +100,9 @@ export default function JamPage() {
         if (chunk.type === 'answer') {
           transcribedAnswer = chunk.value;
           setUserAnswer(chunk.value);
+        } else if (chunk.type === 'metrics') {
+          capturedMetrics = chunk.value;
+          setMetrics(chunk.value);
         } else if (chunk.type === 'token') {
           fullFeedback += chunk.value;
           setFeedbackText(prev => prev + chunk.value);
@@ -104,7 +111,13 @@ export default function JamPage() {
           return;
         }
       }
-      saveEntry({ feature: 'jam', question, userAnswer: transcribedAnswer, feedback: fullFeedback });
+      saveEntry({
+        feature: 'jam',
+        question,
+        userAnswer: transcribedAnswer,
+        feedback: fullFeedback,
+        metrics: capturedMetrics,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -155,6 +168,7 @@ export default function JamPage() {
           <div className="p-4 bg-gray-100 rounded-md">
             <h3 className="font-semibold">What you said:</h3>
             <p className="italic text-gray-700">"{userAnswer}"</p>
+            <SpeechMetricsBar metrics={metrics} />
             {feedbackText && (
               <>
                 <h3 className="font-semibold mt-4">Our analysis:</h3>

@@ -7,6 +7,9 @@ import JumblePage from "./pages/JumblePage";
 import ScenarioPage from "./pages/ScenarioPage";
 import SpeechPage from "./pages/SpeechPage";
 import SummaryPage from "./pages/SummaryPage";
+import InterviewPage from "./pages/InterviewPage";
+import DebatePage from "./pages/DebatePage";
+import RoleplayPage from "./pages/RoleplayPage";
 import HistoryPage from "./pages/HistoryPage";
 import SettingsPage from "./pages/SettingsPage";
 
@@ -17,6 +20,12 @@ function App() {
     switch (activeTab) {
       case "jam":
         return <JamPage />;
+      case "interview":
+        return <InterviewPage />;
+      case "debate":
+        return <DebatePage />;
+      case "roleplay":
+        return <RoleplayPage />;
       case "jumble":
         return <JumblePage />;
       case "scenario":

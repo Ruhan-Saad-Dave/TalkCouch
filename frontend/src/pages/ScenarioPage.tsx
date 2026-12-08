@@ -1,7 +1,8 @@
 import { useState, useRef } from 'react';
-import { getScenarioQuestion, streamEvaluateScenario } from '../services/api';
+import { getScenarioQuestion, streamEvaluateScenario, type SpeechMetrics } from '../services/api';
 import { saveEntry } from '../lib/history';
 import { Button } from '@/components/ui/button';
+import { SpeechMetricsBar } from '@/components/speech-metrics';
 import Markdown from 'react-markdown';
 
 export default function ScenarioPage() {
@@ -11,6 +12,7 @@ export default function ScenarioPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [userAnswer, setUserAnswer] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<SpeechMetrics | null>(null);
   const [feedbackText, setFeedbackText] = useState('');
 
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -21,6 +23,7 @@ export default function ScenarioPage() {
     setError(null);
     setScenario(null);
     setUserAnswer(null);
+    setMetrics(null);
     setFeedbackText('');
     try {
       const data = await getScenarioQuestion();
@@ -64,6 +67,7 @@ export default function ScenarioPage() {
     audioChunks.current = [];
 
     let transcribedAnswer = '';
+    let capturedMetrics: SpeechMetrics | undefined;
     let fullFeedback = '';
 
     try {
@@ -71,6 +75,9 @@ export default function ScenarioPage() {
         if (chunk.type === 'answer') {
           transcribedAnswer = chunk.value;
           setUserAnswer(chunk.value);
+        } else if (chunk.type === 'metrics') {
+          capturedMetrics = chunk.value;
+          setMetrics(chunk.value);
         } else if (chunk.type === 'token') {
           fullFeedback += chunk.value;
           setFeedbackText(prev => prev + chunk.value);
@@ -79,7 +86,13 @@ export default function ScenarioPage() {
           return;
         }
       }
-      saveEntry({ feature: 'scenario', question: scenario, userAnswer: transcribedAnswer, feedback: fullFeedback });
+      saveEntry({
+        feature: 'scenario',
+        question: scenario,
+        userAnswer: transcribedAnswer,
+        feedback: fullFeedback,
+        metrics: capturedMetrics,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -123,6 +136,7 @@ export default function ScenarioPage() {
           <div className="p-4 bg-gray-100 rounded-md">
             <h3 className="font-semibold">What you said:</h3>
             <p className="italic text-gray-700">"{userAnswer}"</p>
+            <SpeechMetricsBar metrics={metrics} />
             {feedbackText && (
               <>
                 <h3 className="font-semibold mt-4">Our analysis:</h3>

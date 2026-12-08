@@ -1,11 +1,15 @@
 import { useState, useRef } from 'react';
-import { getSpeechQuestion, evaluateSpeech } from '../services/api';
+import { getSpeechQuestion, evaluateSpeech, type SpeechMetrics } from '../services/api';
 import { saveEntry } from '../lib/history';
 import { Button } from '@/components/ui/button';
+import { SpeechMetricsBar } from '@/components/speech-metrics';
 
 type EvaluationFeedback = {
   user_answer: string;
   accuracy: string;
+  missed_words?: string[];
+  extra_words?: string[];
+  metrics?: SpeechMetrics;
 };
 
 export default function SpeechPage() {
@@ -74,7 +78,13 @@ export default function SpeechPage() {
     try {
       const result = await evaluateSpeech(question!, audioBlob);
       setFeedback(result);
-      saveEntry({ feature: 'speech', question: question!, userAnswer: result.user_answer, accuracy: result.accuracy });
+      saveEntry({
+        feature: 'speech',
+        question: question!,
+        userAnswer: result.user_answer,
+        accuracy: result.accuracy,
+        metrics: result.metrics,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       console.error(err);
@@ -124,6 +134,12 @@ export default function SpeechPage() {
           <div className="p-4 bg-gray-100 rounded-md space-y-2">
             <p><strong>Accuracy:</strong> {feedback.accuracy}</p>
             <p><strong>Your transcription:</strong> {feedback.user_answer}</p>
+            {feedback.missed_words && feedback.missed_words.length > 0 && (
+              <p className="text-sm text-red-700">
+                <strong>Missed/altered words:</strong> {feedback.missed_words.join(', ')}
+              </p>
+            )}
+            <SpeechMetricsBar metrics={feedback.metrics} />
           </div>
           <Button onClick={handleGetQuestion} className="mt-4">Try Another</Button>
         </div>

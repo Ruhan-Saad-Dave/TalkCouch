@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from main import app
 from src.api.v1.evaluation import MAX_AUDIO_BYTES
 from src.services.v2.evaluation_service import EvaluationService
+from src.services.v2.question_service import QuestionService
 
 
 @pytest.fixture
@@ -20,7 +21,11 @@ def test_health_endpoint_and_security_headers(client, monkeypatch):
     monkeypatch.setenv("REQUIRE_USER_API_KEY", "true")
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "requires_api_key": True}
+    assert response.json() == {
+        "status": "ok",
+        "requires_api_key": True,
+        "mcp_endpoint": "/mcp",
+    }
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
@@ -44,14 +49,14 @@ def test_missing_api_key_returns_401(client, monkeypatch):
     assert response.status_code == 401
 
 
-def test_evaluate_jam_streams_ndjson(client):
-    async def fake_stream(question: str, user_answer: str):
+def test_evaluate_jam_streams_ndjson_with_metrics(client):
+    async def fake_stream(question: str, user_answer: str, duration_sec=None):
         yield json.dumps({"type": "answer", "value": user_answer})
+        yield json.dumps({"type": "metrics", "value": {"word_count": 4, "wpm": 120.0}})
         yield json.dumps({"type": "token", "value": "- **Clarity:** Great opening."})
-        yield json.dumps({"type": "token", "value": " Clear structure."})
 
     mock_service = MagicMock()
-    mock_service.transcribe = AsyncMock(return_value="Remote work improves focus.")
+    mock_service.transcribe_with_duration = AsyncMock(return_value=("Remote work improves focus.", 2.0))
     mock_service.stream_jam_feedback = fake_stream
     app.dependency_overrides[EvaluationService] = lambda: mock_service
 
@@ -64,11 +69,9 @@ def test_evaluate_jam_streams_ndjson(client):
     assert response.headers["content-type"].startswith("application/x-ndjson")
 
     chunks = [json.loads(line) for line in response.text.strip().splitlines()]
-    assert chunks == [
-        {"type": "answer", "value": "Remote work improves focus."},
-        {"type": "token", "value": "- **Clarity:** Great opening."},
-        {"type": "token", "value": " Clear structure."},
-    ]
+    assert chunks[0] == {"type": "answer", "value": "Remote work improves focus."}
+    assert chunks[1]["type"] == "metrics"
+    assert chunks[2] == {"type": "token", "value": "- **Clarity:** Great opening."}
 
 
 def test_evaluate_jam_rejects_empty_audio(client):
@@ -114,3 +117,78 @@ def test_evaluate_jumble_endpoint(client):
     assert len(body["results"]) == 2
     assert body["results"][0]["is_exact"] is True
     assert body["results"][1]["is_exact"] is False
+
+
+def test_interview_question_and_typed_streaming_evaluation(client):
+    mock_q = MagicMock()
+    mock_q.interview_question = AsyncMock(
+        return_value={
+            "question": "Tell me about a time you resolved a production outage.",
+            "role": "software_engineer",
+            "difficulty": "advanced",
+        }
+    )
+    app.dependency_overrides[QuestionService] = lambda: mock_q
+
+    q_res = client.get("/api/questions/v1/interview?role=software_engineer&difficulty=advanced")
+    assert q_res.status_code == 200
+    assert "outage" in q_res.json()["question"]
+
+    async def fake_interview_stream(question, user_answer, role="software_engineer", duration_sec=None):
+        yield json.dumps({"type": "answer", "value": user_answer})
+        yield json.dumps({"type": "metrics", "value": {"word_count": 10, "filler_count": 0}})
+        yield json.dumps({"type": "token", "value": "**Situation:** 8/10"})
+
+    mock_e = MagicMock()
+    mock_e.stream_interview_feedback = fake_interview_stream
+    app.dependency_overrides[EvaluationService] = lambda: mock_e
+
+    e_res = client.post(
+        "/api/evaluation/v1/interview",
+        data={
+            "question": "Tell me about a time you resolved a production outage.",
+            "role": "software_engineer",
+            "user_answer_text": "When Redis ran out of memory I isolated the key leak and cut p95 latency by 40 percent.",
+        },
+    )
+    assert e_res.status_code == 200
+    chunks = [json.loads(line) for line in e_res.text.strip().splitlines()]
+    assert chunks[0]["type"] == "answer"
+    assert chunks[1]["type"] == "metrics"
+    assert chunks[2]["value"] == "**Situation:** 8/10"
+
+
+def test_debate_counter_and_roleplay_turn_endpoints(client):
+    mock_e = MagicMock()
+    mock_e.generate_debate_counter = AsyncMock(
+        return_value="What about junior engineers who rely on pairing?"
+    )
+    mock_e.generate_roleplay_turn = AsyncMock(
+        return_value="Can we at least ship the checkout API by Friday?"
+    )
+    app.dependency_overrides[EvaluationService] = lambda: mock_e
+
+    debate_res = client.post(
+        "/api/evaluation/v1/debate/counter",
+        data={
+            "motion": "Remote work should be default.",
+            "user_stance": "For",
+            "user_answer_text": "Remote work eliminates commute overhead and boosts deep work.",
+        },
+    )
+    assert debate_res.status_code == 200
+    assert "junior engineers" in debate_res.json()["counter_argument"]
+    assert debate_res.json()["metrics"]["word_count"] == 9
+
+    rp_res = client.post(
+        "/api/evaluation/v1/roleplay/turn",
+        data={
+            "scenario": "Tight launch deadline",
+            "persona": "Alex, VP of Product",
+            "history_json": json.dumps([{"role": "assistant", "content": "Why are we slipping?"}]),
+            "user_answer_text": "We discovered a database migration risk that needs two extra days.",
+        },
+    )
+    assert rp_res.status_code == 200
+    assert "checkout API" in rp_res.json()["ai_reply"]
+    assert rp_res.json()["metrics"]["word_count"] == 11

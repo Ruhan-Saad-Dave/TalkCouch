@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Eye, EyeOff, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ExternalLink, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -10,6 +10,14 @@ import {
   maskApiKey,
   type ApiKeyStorageMode,
 } from '../lib/apiKey';
+import {
+  ACCENT_LABELS,
+  DIFFICULTY_LABELS,
+  getPreferences,
+  setPreferences,
+  type Accent,
+  type Difficulty,
+} from '../lib/preferences';
 
 export default function SettingsPage() {
   const [keyInput, setKeyInput] = useState('');
@@ -18,6 +26,9 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [storageMode, setStorageMode] = useState<ApiKeyStorageMode>(null);
   const [maskedKey, setMaskedKey] = useState('');
+  const [difficulty, setDifficulty] = useState<Difficulty>('intermediate');
+  const [accent, setAccent] = useState<Accent>('us');
+  const [prefsSaved, setPrefsSaved] = useState(false);
 
   const syncKeyState = () => {
     const existing = getApiKey();
@@ -29,7 +40,18 @@ export default function SettingsPage() {
 
   useEffect(() => {
     syncKeyState();
+    const prefs = getPreferences();
+    setDifficulty(prefs.difficulty);
+    setAccent(prefs.accent);
   }, []);
+
+  const handlePreferenceChange = (nextDifficulty: Difficulty, nextAccent: Accent) => {
+    setDifficulty(nextDifficulty);
+    setAccent(nextAccent);
+    setPreferences({ difficulty: nextDifficulty, accent: nextAccent });
+    setPrefsSaved(true);
+    setTimeout(() => setPrefsSaved(false), 2000);
+  };
 
   const hasKey = storageMode !== null;
 
@@ -170,6 +192,60 @@ export default function SettingsPage() {
           >
             Remove saved key
           </Button>
+        )}
+      </div>
+
+      <hr className="my-8" />
+
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-5 h-5 text-gray-700" />
+          <h2 className="text-lg font-semibold">Practice Preferences</h2>
+        </div>
+        <p className="text-sm text-gray-500">
+          Customize question difficulty and spoken audio accent across all practice modules.
+        </p>
+
+        <div>
+          <label className="text-sm font-medium text-gray-700 block mb-2">
+            Difficulty Level
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map((level) => (
+              <Button
+                key={level}
+                type="button"
+                variant={difficulty === level ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => handlePreferenceChange(level, accent)}
+              >
+                {DIFFICULTY_LABELS[level]}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="text-sm font-medium text-gray-700 block mb-2">
+            TTS Accent (Speech &amp; Summary)
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(ACCENT_LABELS) as Accent[]).map((code) => (
+              <Button
+                key={code}
+                type="button"
+                variant={accent === code ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => handlePreferenceChange(difficulty, code)}
+              >
+                {ACCENT_LABELS[code]}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {prefsSaved && (
+          <p className="text-sm text-green-600 font-medium">Preferences updated.</p>
         )}
       </div>
     </div>

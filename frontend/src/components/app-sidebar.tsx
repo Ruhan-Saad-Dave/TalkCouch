@@ -1,4 +1,15 @@
-import { Mic, Puzzle, MessageSquare, FileText, BarChart3, History, Settings } from "lucide-react"
+import {
+    Mic,
+    Puzzle,
+    MessageSquare,
+    FileText,
+    BarChart3,
+    Briefcase,
+    Scale,
+    MessagesSquare,
+    History,
+    Settings,
+} from "lucide-react"
 import {
     Sidebar,
     SidebarHeader,
@@ -12,11 +23,14 @@ import {
 } from "@/components/ui/sidebar"
 
 const practiceItems = [
-    { title: "JAM",       icon: Mic,           id: "jam"      },
-    { title: "Jumble",    icon: Puzzle,         id: "jumble"   },
-    { title: "Speech",    icon: MessageSquare,  id: "speech"   },
-    { title: "Scenarios", icon: FileText,       id: "scenario" },
-    { title: "Summary",   icon: BarChart3,      id: "summary"  },
+    { title: "JAM",       icon: Mic,            id: "jam"       },
+    { title: "Interview", icon: Briefcase,      id: "interview" },
+    { title: "Debate",    icon: Scale,          id: "debate"    },
+    { title: "Roleplay",  icon: MessagesSquare, id: "roleplay"  },
+    { title: "Jumble",    icon: Puzzle,         id: "jumble"    },
+    { title: "Speech",    icon: MessageSquare,  id: "speech"    },
+    { title: "Scenarios", icon: FileText,       id: "scenario"  },
+    { title: "Summary",   icon: BarChart3,      id: "summary"   },
 ]
 
 const utilityItems = [
