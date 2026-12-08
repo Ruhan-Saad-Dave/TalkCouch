@@ -19,6 +19,7 @@ cp .env.example .env    # sets VITE_API_URL=http://localhost:8000
 
 ```bash
 npm run dev      # development server at http://localhost:5173
+npm test         # run Vitest + React Testing Library unit & component tests
 npm run build    # strict TypeScript typecheck (tsc -b) + production Vite build
 npm run preview  # preview production build locally
 ```

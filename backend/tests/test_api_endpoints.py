@@ -197,3 +197,53 @@ def test_debate_counter_and_roleplay_turn_endpoints(client):
     assert rp_res.status_code == 200
     assert "checkout API" in rp_res.json()["ai_reply"]
     assert rp_res.json()["metrics"]["word_count"] == 11
+
+
+def test_streamable_http_mcp_initialize_and_tool_call(client):
+    mcp_headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+
+    init_res = client.post(
+        "/mcp/",
+        headers=mcp_headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest-http-client", "version": "1.0.0"},
+            },
+        },
+    )
+    assert init_res.status_code == 200
+    init_body = init_res.json()
+    assert init_body["result"]["serverInfo"]["name"] == "TalkCouch"
+
+    call_res = client.post(
+        "/mcp/",
+        headers=mcp_headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "analyze_speech_transcript",
+                "arguments": {
+                    "transcript": "Um, clear architecture scales cleanly.",
+                    "duration_seconds": 2.5,
+                },
+            },
+        },
+    )
+    assert call_res.status_code == 200
+    call_body = call_res.json()
+    result_obj = call_body["result"]
+    structured = result_obj.get("structuredContent") or json.loads(result_obj["content"][0]["text"])
+    assert structured["word_count"] == 5
+    assert structured["filler_count"] == 1
+    assert structured["wpm"] == 120.0
+

@@ -108,7 +108,7 @@ backend/
 ├── tests/
 │   ├── test_evaluation_service.py  # Unit tests: Jumble & Speech evaluation logic (9 tests)
 │   ├── test_analytics_service.py   # Unit tests: WPM, fillers, word diff, skill CLI script (5 tests)
-│   ├── test_api_endpoints.py       # API integration tests: security, guards, streaming, v2 modes (9 tests)
+│   ├── test_api_endpoints.py       # API & HTTP /mcp integration tests: security, guards, streaming, v2 modes (10 tests)
 │   └── test_mcp_server.py          # MCP integration tests: tool/prompt registry & protocol call (3 tests)
 └── src/
     ├── api/v1/
@@ -135,7 +135,7 @@ backend/
 uv run pytest -v
 ```
 
-All 26 unit, API integration, and MCP protocol tests run deterministically with zero external network calls or API keys required.
+All 27 unit, API integration, and MCP protocol tests run deterministically with zero external network calls or API keys required.
 
 ## Error Handling
 

@@ -7,13 +7,13 @@ An AI-powered communication training platform — combining a **FastAPI + React 
 
 ## Screenshots
 
-| Home Dashboard | Just a Minute (JAM) |
+| Home Dashboard | Mock Interview (STAR + Speech Analytics) |
 |---|---|
-| ![Home Dashboard](docs/screenshots/home.png) | ![JAM Practice](docs/screenshots/jam.png) |
+| ![Home Dashboard](docs/screenshots/home.png) | ![Mock Interview STAR](docs/screenshots/interview.png) |
 
-| Jumble Evaluation | API Key Settings (BYOK) |
+| Debate & Counter-Argument | BYOK Privacy & Practice Preferences |
 |---|---|
-| ![Jumble Evaluation](docs/screenshots/jumble.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Debate & Rebuttal](docs/screenshots/debate.png) | ![Settings & Preferences](docs/screenshots/settings.png) |
 
 ## Features
 
@@ -134,11 +134,18 @@ Open `http://localhost:5173`.
 
 ## Running Tests
 
-Backend unit, API, streaming, analytics, MCP, and skill-script tests run with `pytest` and `pytest-asyncio`:
+**Backend & MCP (27 unit, API, streaming, HTTP `/mcp`, and skill-script tests):**
 
 ```bash
 cd backend
 uv run pytest -v
+```
+
+**Frontend (11 Vitest + React Testing Library unit & component tests):**
+
+```bash
+cd frontend
+npm test
 ```
 
 ## Documentation
