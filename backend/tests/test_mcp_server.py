@@ -44,9 +44,10 @@ async def test_mcp_call_tool_protocol_roundtrip():
         "analyze_speech_transcript",
         {"transcript": "Clear communication helps engineering teams ship faster.", "duration_seconds": 3.5},
     )
-    # FastMCP returns either (content_list, structured_dict) or a list of TextContent blocks depending on version
-    content_blocks = result[0] if isinstance(result, tuple) else result
-    text_payload = content_blocks[0].text
-    parsed = json.loads(text_payload)
+    if isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], dict):
+        parsed = result[1]
+    else:
+        content_blocks = result[0] if isinstance(result, tuple) else result
+        parsed = json.loads(content_blocks[0].text)
     assert parsed["word_count"] == 7
     assert parsed["filler_count"] == 0

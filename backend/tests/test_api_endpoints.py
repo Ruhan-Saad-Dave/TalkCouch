@@ -10,10 +10,15 @@ from src.services.v2.evaluation_service import EvaluationService
 from src.services.v2.question_service import QuestionService
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def _reset_overrides():
+    yield
     app.dependency_overrides.clear()
 
 
