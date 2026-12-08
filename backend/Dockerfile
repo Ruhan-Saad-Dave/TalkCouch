@@ -13,10 +13,11 @@ RUN apt-get update && \
 RUN curl -Ls https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:$PATH"
 
-COPY pyproject.toml .
-RUN uv sync --no-dev
+COPY pyproject.toml uv.lock* README.md ./
+RUN uv sync --no-dev --no-install-project
 
 COPY . .
+RUN uv sync --no-dev
 
 EXPOSE 8080 8000
 

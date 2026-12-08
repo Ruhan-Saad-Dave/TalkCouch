@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: talkcouch-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: REQUIRE_USER_API_KEY
+        value: "true"
+      - key: CORS_ORIGINS
+        value: "https://talkcouch-app.netlify.app"
+      - key: MCP_ALLOWED_HOSTS
+        value: "*"
