@@ -9,6 +9,18 @@ from src.core.errors import MissingApiKeyError
 
 load_dotenv()
 
+DEFAULT_MAX_OUTPUT_TOKENS = 512
+MAX_ALLOWED_OUTPUT_TOKENS = 1024
+
+
+def get_max_output_tokens() -> int:
+    raw = os.getenv("MAX_OUTPUT_TOKENS", str(DEFAULT_MAX_OUTPUT_TOKENS)).strip()
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_OUTPUT_TOKENS
+    return max(64, min(parsed, MAX_ALLOWED_OUTPUT_TOKENS))
+
 
 def is_user_api_key_required() -> bool:
     """When true, server-side GOOGLE_API_KEY fallback is disabled so users must supply their own key."""
@@ -16,10 +28,11 @@ def is_user_api_key_required() -> bool:
 
 
 @lru_cache(maxsize=1)
-def _get_default_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
+def _get_default_llm_model(api_key: str, max_output_tokens: int) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
         model="gemini-2.5-flash",
         temperature=0.7,
+        max_output_tokens=max_output_tokens,
         google_api_key=api_key,
     )
 
@@ -27,13 +40,16 @@ def _get_default_llm_model(api_key: str) -> ChatGoogleGenerativeAI:
 def create_llm_model(user_api_key: str | None = None) -> ChatGoogleGenerativeAI:
     """Framework-agnostic LLM factory used by both FastAPI and the MCP server.
 
-    User-supplied API keys are never cached in RAM across requests.
+    User-supplied API keys are never cached in RAM across requests, and output
+    tokens are strictly capped to prevent prompt-injection token drain.
     """
+    max_tokens = get_max_output_tokens()
     cleaned = (user_api_key or "").strip()
     if cleaned:
         return ChatGoogleGenerativeAI(
             model="gemini-2.5-flash",
             temperature=0.7,
+            max_output_tokens=max_tokens,
             google_api_key=cleaned,
         )
 
@@ -45,7 +61,7 @@ def create_llm_model(user_api_key: str | None = None) -> ChatGoogleGenerativeAI:
     server_key = os.getenv("GOOGLE_API_KEY", "").strip()
     if not server_key:
         raise MissingApiKeyError()
-    return _get_default_llm_model(server_key)
+    return _get_default_llm_model(server_key, max_tokens)
 
 
 def _resolve_api_key_header(x_api_key: str | None = Header(default=None)) -> str | None:

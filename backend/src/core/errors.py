@@ -37,6 +37,11 @@ class AudioValidationError(DomainError):
         super().__init__(detail=detail, status_code=status_code)
 
 
+class PromptGuardError(DomainError):
+    def __init__(self, detail: str, status_code: int = 400):
+        super().__init__(detail=detail, status_code=status_code)
+
+
 class UpstreamServiceError(DomainError):
     def __init__(self, detail: str, status_code: int = 503):
         super().__init__(detail=detail, status_code=status_code)

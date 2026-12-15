@@ -6,6 +6,11 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from src.core.guardrails import (
+    validate_exercise_prompt,
+    validate_roleplay_history,
+    validate_user_response,
+)
 from src.services.v2.analytics_service import analyze_transcript
 from src.services.v2.evaluation_service import EvaluationService
 
@@ -54,14 +59,15 @@ async def _resolve_audio_or_text(
     user_answer_text: Optional[str],
 ) -> tuple[str, float | None]:
     if user_answer_text and user_answer_text.strip():
-        return user_answer_text.strip(), None
+        return validate_user_response(user_answer_text, "Response"), None
     if user_answer_audio is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Please provide either a voice recording or a typed response.",
         )
     audio_bytes = await user_answer_audio.read()
-    return await service.transcribe_with_duration(_validate_audio(audio_bytes))
+    text, duration = await service.transcribe_with_duration(_validate_audio(audio_bytes))
+    return validate_user_response(text, "Response"), duration
 
 
 @evaluation_app.post("/jam", status_code=status.HTTP_200_OK)
@@ -70,13 +76,15 @@ async def evaluate_jam(
     user_answer_audio: bytes = File(...),
     service: EvaluationService = Depends(),
 ):
+    safe_question = validate_exercise_prompt(question, "Topic")
     user_answer, duration_sec = await service.transcribe_with_duration(
         _validate_audio(user_answer_audio)
     )
+    safe_answer = validate_user_response(user_answer, "Spoken response")
 
     async def generate():
         async for chunk in service.stream_jam_feedback(
-            question, user_answer, duration_sec=duration_sec
+            safe_question, safe_answer, duration_sec=duration_sec
         ):
             yield chunk + "\n"
 
@@ -89,13 +97,15 @@ async def evaluate_scenario(
     user_answer_audio: bytes = File(...),
     service: EvaluationService = Depends(),
 ):
+    safe_scenario = validate_exercise_prompt(scenario, "Scenario")
     user_answer, duration_sec = await service.transcribe_with_duration(
         _validate_audio(user_answer_audio)
     )
+    safe_answer = validate_user_response(user_answer, "Spoken response")
 
     async def generate():
         async for chunk in service.stream_scenario_feedback(
-            scenario, user_answer, duration_sec=duration_sec
+            safe_scenario, safe_answer, duration_sec=duration_sec
         ):
             yield chunk + "\n"
 
@@ -108,13 +118,15 @@ async def evaluate_summary(
     user_answer_audio: bytes = File(...),
     service: EvaluationService = Depends(),
 ):
+    safe_summary = validate_exercise_prompt(summary_question, "Original paragraph")
     user_answer, duration_sec = await service.transcribe_with_duration(
         _validate_audio(user_answer_audio)
     )
+    safe_answer = validate_user_response(user_answer, "Summary response")
 
     async def generate():
         async for chunk in service.stream_summary_feedback(
-            summary_question, user_answer, duration_sec=duration_sec
+            safe_summary, safe_answer, duration_sec=duration_sec
         ):
             yield chunk + "\n"
 
@@ -146,13 +158,14 @@ async def evaluate_interview(
     user_answer_audio: Optional[UploadFile] = File(default=None),
     service: EvaluationService = Depends(),
 ):
+    safe_question = validate_exercise_prompt(question, "Interview question")
     user_answer, duration_sec = await _resolve_audio_or_text(
         service, user_answer_audio, user_answer_text
     )
 
     async def generate():
         async for chunk in service.stream_interview_feedback(
-            question, user_answer, role=role, duration_sec=duration_sec
+            safe_question, user_answer, role=role, duration_sec=duration_sec
         ):
             yield chunk + "\n"
 
@@ -167,10 +180,11 @@ async def debate_counter(
     user_answer_audio: Optional[UploadFile] = File(default=None),
     service: EvaluationService = Depends(),
 ):
+    safe_motion = validate_exercise_prompt(motion, "Debate motion")
     user_answer, duration_sec = await _resolve_audio_or_text(
         service, user_answer_audio, user_answer_text
     )
-    counter_argument = await service.generate_debate_counter(motion, user_stance, user_answer)
+    counter_argument = await service.generate_debate_counter(safe_motion, user_stance, user_answer)
     return {
         "user_answer": user_answer,
         "metrics": analyze_transcript(user_answer, duration_sec),
@@ -188,16 +202,19 @@ async def evaluate_debate(
     user_answer_audio: Optional[UploadFile] = File(default=None),
     service: EvaluationService = Depends(),
 ):
+    safe_motion = validate_exercise_prompt(motion, "Debate motion")
+    safe_opening = validate_user_response(opening_argument, "Opening argument")
+    safe_counter = validate_exercise_prompt(counter_argument, "Counter-argument")
     rebuttal, duration_sec = await _resolve_audio_or_text(
         service, user_answer_audio, user_answer_text
     )
 
     async def generate():
         async for chunk in service.stream_debate_feedback(
-            motion,
+            safe_motion,
             user_stance,
-            opening_argument,
-            counter_argument,
+            safe_opening,
+            safe_counter,
             rebuttal,
             duration_sec=duration_sec,
         ):
@@ -215,6 +232,8 @@ async def roleplay_turn(
     user_answer_audio: Optional[UploadFile] = File(default=None),
     service: EvaluationService = Depends(),
 ):
+    safe_scenario = validate_exercise_prompt(scenario, "Roleplay scenario")
+    safe_persona = validate_exercise_prompt(persona, "Persona")
     try:
         history = json.loads(history_json)
         if not isinstance(history, list):
@@ -224,11 +243,14 @@ async def roleplay_turn(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid conversation history format.",
         )
+    safe_history = validate_roleplay_history(history)
 
     user_answer, duration_sec = await _resolve_audio_or_text(
         service, user_answer_audio, user_answer_text
     )
-    ai_reply = await service.generate_roleplay_turn(scenario, persona, history, user_answer)
+    ai_reply = await service.generate_roleplay_turn(
+        safe_scenario, safe_persona, safe_history, user_answer
+    )
     return {
         "user_answer": user_answer,
         "metrics": analyze_transcript(user_answer, duration_sec),
@@ -241,11 +263,14 @@ async def roleplay_debrief(
     request: RoleplayDebriefRequest,
     service: EvaluationService = Depends(),
 ):
-    history = [m.model_dump() for m in request.history]
+    safe_scenario = validate_exercise_prompt(request.scenario, "Roleplay scenario")
+    safe_persona = validate_exercise_prompt(request.persona, "Persona")
+    safe_goal = validate_exercise_prompt(request.goal, "Roleplay goal")
+    history = validate_roleplay_history([m.model_dump() for m in request.history])
 
     async def generate():
         async for chunk in service.stream_roleplay_debrief(
-            request.scenario, request.persona, request.goal, history
+            safe_scenario, safe_persona, safe_goal, history
         ):
             yield chunk + "\n"
 

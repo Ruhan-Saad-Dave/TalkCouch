@@ -12,6 +12,13 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 from src.core.errors import DomainError
+from src.core.guardrails import (
+    INJECTION_REFUSAL_MESSAGE,
+    detect_prompt_injection,
+    validate_exercise_prompt,
+    validate_user_response,
+    wrap_untrusted,
+)
 from src.core.llm import create_llm_model
 from src.core.speech import SpeechService
 from src.services.v2.analytics_service import analyze_transcript, score_pronunciation_detail
@@ -150,32 +157,44 @@ async def evaluate_communication(
     """Evaluate a communication response with deterministic speech analytics plus structured AI coaching feedback."""
     metrics = analyze_transcript(user_response, duration_seconds=duration_seconds)
     try:
+        safe_prompt = validate_exercise_prompt(prompt, "Exercise prompt")
+        safe_response = validate_user_response(user_response, "Response")
+        if detect_prompt_injection(safe_response):
+            return {
+                "mode": mode,
+                "metrics": metrics,
+                "feedback": INJECTION_REFUSAL_MESSAGE,
+                "blocked_by_guardrail": True,
+            }
+
         _, e_service = _build_services(ctx)
+        wrapped_prompt = wrap_untrusted("exercise_prompt", safe_prompt)
+        wrapped_response = wrap_untrusted("untrusted_user_response", safe_response)
         if mode == "interview":
             eval_prompt = (
-                f"Target role: {role}\nInterview question:\n{prompt}\n\n"
-                f"Candidate's answer:\n{user_response}\n\n"
+                f"Target role: {role}\nInterview question:\n{wrapped_prompt}\n\n"
+                f"Candidate's answer:\n{wrapped_response}\n\n"
                 "Score Situation, Task, Action, and Result from 1-10, suggest 2 quantified improvements, "
                 "and end with one realistic follow-up question."
             )
         elif mode == "debate":
             eval_prompt = (
-                f"Debate motion:\n{prompt}\n\nArgument:\n{user_response}\n\n"
+                f"Debate motion:\n{wrapped_prompt}\n\nArgument:\n{wrapped_response}\n\n"
                 "Score Persuasion, Logic & Evidence, and Clarity from 1-10, and give one counter-argument to test their stance."
             )
         elif mode == "scenario":
             eval_prompt = (
-                f"Scenario:\n{prompt}\n\nUser response:\n{user_response}\n\n"
+                f"Scenario:\n{wrapped_prompt}\n\nUser response:\n{wrapped_response}\n\n"
                 "Score Judgment, Clarity, and Tone from 1-10 with concrete phrasing improvements."
             )
         elif mode == "summary":
             eval_prompt = (
-                f"Original text:\n{prompt}\n\nUser summary:\n{user_response}\n\n"
+                f"Original text:\n{wrapped_prompt}\n\nUser summary:\n{wrapped_response}\n\n"
                 "Score Accuracy, Conciseness, and Clarity from 1-10 and note any missed key point."
             )
         else:
             eval_prompt = (
-                f"1-minute JAM topic:\n{prompt}\n\nUser response:\n{user_response}\n\n"
+                f"1-minute JAM topic:\n{wrapped_prompt}\n\nUser response:\n{wrapped_response}\n\n"
                 "Score Clarity, Structure, and Delivery from 1-10 and suggest tighter phrasing."
             )
         feedback = await e_service.llm_service.get_evaluation(eval_prompt)

@@ -93,6 +93,10 @@ def create_llm_model(user_api_key: str | None = None) -> ChatGoogleGenerativeAI:
 - **Public demo quota lock (`REQUIRE_USER_API_KEY=true`):** Disables server-side `GOOGLE_API_KEY` fallback completely on public deployments so visitors cannot drain the host's Gemini quota.
 - **Browser storage privacy (`frontend/src/lib/apiKey.ts`):** Defaults to `sessionStorage` (wiped automatically when the tab closes), with an explicit opt-in checkbox to persist across browser restarts in `localStorage`.
 - **Sanitized logging & auth errors (`llm_service.py`):** Logs only exception class names (never raw SDK payloads, keys, or transcripts) and maps invalid-key failures (`Unauthenticated`, `PermissionDenied`, `InvalidArgument`) to HTTP `401`.
+- **Prompt-Injection Defense in Depth (`core/guardrails.py` & `core/llm.py`):**
+  - **Hard resource caps:** Enforces `MAX_OUTPUT_TOKENS` (default `512`, max `1024`) on Gemini, `2,000` chars on exercise prompts, `4,000` chars on user responses, and `20` turns on roleplay history.
+  - **Pre-LLM deterministic filter:** Detects blatant instruction-override and system-prompt extraction attempts before calling Gemini, short-circuiting with a zero-token refusal (`0` LLM tokens spent) or HTTP `400` on tampered exercise prompts.
+  - **Structural XML isolation:** Escapes `<`/`>` inside untrusted inputs and wraps them in `<exercise_prompt>`, `<untrusted_user_response>`, and `<conversation_history>` tags paired with hardened system-prompt instruction hierarchy.
 
 ### System Prompts
 Every LLM call separates behavior from task content via `SystemMessage` + `HumanMessage`:
